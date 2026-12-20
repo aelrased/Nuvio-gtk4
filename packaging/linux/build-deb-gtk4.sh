@@ -8,6 +8,7 @@ VERSION="${VERSION:-0.1.0}"
 ARCH="${ARCH:-amd64}"
 OUT="${OUT:-$ROOT/dist}"
 BIN="${BIN:-$APP/target/release/nuvio-gtk4}"
+ENGINE="${ENGINE:-$APP/lib/vyse-usenet}"
 ICON="${ICON:-$ROOT/packaging/branding/nuvio-astra.png}"
 # Optional Whisper bridge (sync by the words spoken; tools/build-whisper-bridge.sh):
 # $WHISPER, then dist/whisper, then the release target dir. Bundled only when found.
@@ -25,6 +26,7 @@ if [[ -z "$WHISPER" ]]; then
 fi
 
 [[ -x "$BIN" ]] || { echo "error: build first: cargo build --manifest-path $APP/Cargo.toml --release" >&2; exit 1; }
+[[ -x "$ENGINE" ]] || { echo "error: Usenet engine not found: $ENGINE (run scripts/bundle_usenet_engine.sh)" >&2; exit 1; }
 [[ -f "$ICON" ]] || { echo "error: icon not found: $ICON" >&2; exit 1; }
 
 PKG="$OUT/nuvio-astra_${VERSION}_${ARCH}"
@@ -32,6 +34,7 @@ rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/lib/nuvio-astra" "$PKG/etc/ld.so.conf.d" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/256x256/apps"
 
 install -m 0755 "$BIN" "$PKG/usr/bin/nuvio-gtk4"
+install -m 0755 "$ENGINE" "$PKG/usr/lib/vyse-usenet"
 if [[ -n "$WHISPER" ]]; then
   install -m 0644 "$WHISPER" "$PKG/usr/lib/nuvio-astra/libnuvio_whisper.so"
   printf '/usr/lib/nuvio-astra\n' > "$PKG/etc/ld.so.conf.d/nuvio-astra.conf"

@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "nuvio-gtk4"
-version = "0.1.0"
+version = "0.1.10"
 dependencies = [
  "futures-util",
  "gdk-pixbuf",

@@ -2,7 +2,7 @@
 name = "nuvio-gtk4"
 description = "Nuvio Astra — native GTK4 + libmpv Linux client."
 edition = "2024"
-version = "0.1.0"
+version = "0.1.10"
 license = "GPL-3.0-only"
 publish = false
 

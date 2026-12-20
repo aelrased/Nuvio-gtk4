@@ -5,6 +5,7 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 APP="$ROOT/apps/nuvio-gtk4"
 BIN="${BIN:-$APP/target/release/nuvio-gtk4}"
+ENGINE="${ENGINE:-$APP/lib/vyse-usenet}"
 ICON="${ICON:-$ROOT/packaging/branding/nuvio-astra.png}"
 OUT="${OUT:-$ROOT/dist}"
 VERSION="${VERSION:-0.1.0}"
@@ -26,12 +27,14 @@ if [[ -z "$WHISPER" ]]; then
 fi
 
 [[ -x "$BIN" ]] || { echo "error: build first: cargo build --manifest-path $APP/Cargo.toml --release" >&2; exit 1; }
+[[ -x "$ENGINE" ]] || { echo "error: Usenet engine not found: $ENGINE (run scripts/bundle_usenet_engine.sh)" >&2; exit 1; }
 [[ -n "$TOOL" ]] || { echo "error: appimagetool not found (set APPIMAGETOOL or install it)" >&2; exit 1; }
 
 APPDIR="$OUT/NuvioAstra.AppDir"
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 install -m 0755 "$BIN" "$APPDIR/usr/bin/nuvio-gtk4"
+install -m 0755 "$ENGINE" "$APPDIR/usr/lib/vyse-usenet"
 if [[ -n "$WHISPER" ]]; then
   install -m 0644 "$WHISPER" "$APPDIR/usr/lib/libnuvio_whisper.so"
 fi
