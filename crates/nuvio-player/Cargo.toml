@@ -1,0 +1,30 @@
+[package]
+name = "nuvio-player"
+description = "Embedded libmpv player for Windows x64 (libmpv-2.dll loaded at runtime)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["gtk3-embed"]
+# Legacy Linux embedding path (Tauri/WebKitGTK): X11 child window + GTK3 helpers.
+gtk3-embed = ["dep:gtk", "dep:gdk", "dep:gdkwayland-sys", "dep:gdkx11-sys"]
+# Marker for the GTK4 render bridge (render_gl.rs); no GTK dependency in this crate.
+gtk4-render = []
+
+[dependencies]
+libloading = "0.9"
+thiserror = { workspace = true }
+serde = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_HiDpi"] }
+
+[target.'cfg(not(windows))'.dependencies]
+gtk = { version = "0.18", optional = true }
+gdk = { version = "0.18", optional = true }
+gdkwayland-sys = { version = "0.18", optional = true }
+gdkx11-sys = { version = "0.18", optional = true }
+x11 = { version = "2.21", features = ["xlib"] }
+libc = "0.2"

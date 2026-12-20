@@ -1,0 +1,36 @@
+name: gtk4-linux
+
+on:
+  push:
+    paths:
+      - "apps/nuvio-gtk4/**"
+      - "crates/nuvio-app/**"
+      - "crates/nuvio-player/**"
+      - "crates/nuvio-core/**"
+      - "crates/nuvio-store/**"
+      - ".github/workflows/gtk4-linux.yml"
+  pull_request:
+    paths:
+      - "apps/nuvio-gtk4/**"
+      - "crates/**"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libmpv-dev libwayland-dev libx11-dev
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build (release)
+        run: cargo build --manifest-path apps/nuvio-gtk4/Cargo.toml --release
+      - name: No GTK3 / WebKit
+        run: |
+          if ldd apps/nuvio-gtk4/target/release/nuvio-gtk4 | grep -E 'gtk-3|webkit2gtk'; then
+            echo "GTK3/WebKit linked"; exit 1
+          fi
+      - name: Player tests
+        run: cargo test -p nuvio-player --no-default-features

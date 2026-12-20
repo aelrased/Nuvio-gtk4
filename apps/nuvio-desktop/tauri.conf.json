@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nuvio Astra",
+  "version": "0.2.5",
+  "identifier": "tv.nuvio.nextgen",
+  "build": {
+    "frontendDist": "web/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "publisher": "Nuvio Astra",
+    "icon": [
+      "icons/icon.ico",
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ]
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["nuvio"] } },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzRDk3ODVGNTY4Njg3OTEKUldTUmg0WldYM2paUTdvWUZ1MXYwVk4xdUZnYllaemk1ZUpGcy9CWXJCckIwS20zTXl1SndCT1YK",
+      "endpoints": [],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

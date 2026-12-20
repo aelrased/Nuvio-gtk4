@@ -1,0 +1,47 @@
+[package]
+name = "nuvio-app"
+description = "Nuvio Astra UI-agnostic application core: services, catalog/streams, and subtitle sync (no Tauri, no GTK)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+gtk3-embed = ["nuvio-player/gtk3-embed"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+# Watch Party realtime (Phoenix/WebSocket) transport, same endpoint the original reaches
+# through supabase-kt.
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+reqwest = { workspace = true, features = ["blocking"] }
+libloading = { workspace = true }
+regex = { workspace = true }
+scraper = "0.29"
+sha2 = { workspace = true }
+base64 = { workspace = true }
+quick-xml = { workspace = true }
+# Linux `today_iso()` (non-Windows branch).
+jiff = "0.2"
+
+nuvio-core = { path = "../nuvio-core" }
+nuvio-store = { path = "../nuvio-store" }
+nuvio-player = { path = "../nuvio-player", default-features = false }
+nuvio-plugins = { path = "../nuvio-plugins" }
+nuvio-sync = { path = "../nuvio-sync" }
+nuvio-p2p = { path = "../nuvio-p2p" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_Storage_FileSystem",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_System_Com",
+    "Win32_Globalization",
+] }

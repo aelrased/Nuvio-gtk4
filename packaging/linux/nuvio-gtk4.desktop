@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nuvio Astra
+Comment=Native GTK4 client for Nuvio (libmpv player)
+Exec=nuvio-gtk4
+Icon=nuvio-astra
+Terminal=false
+MimeType=x-scheme-handler/nuvio;
+Categories=AudioVideo;Player;Video;TV;
+StartupWMClass=nuvio-gtk4
+Keywords=nuvio;streaming;movies;tv;mpv;gtk4;

@@ -1,0 +1,1848 @@
+/* Nuvio Astra — GTK4 theme ported from the web UI (`web/src/styles.css`).
+   Palette: bg #0d0e12 · panel #14161c · surface #1c1f27 · line #2a2e39 · text #f1f2f5
+   muted #9b9fab · accent #3d7bfd · radius 12. The sidebar keeps the "quiet" teal overrides. */
+
+window, .app-root {
+    background-color: #0d0e12;
+    color: #f1f2f5;
+    font-family: "Segoe UI", Inter, system-ui, sans-serif;
+    font-size: 14px;
+}
+
+.shell {
+    padding: 0;
+    background-color: #0d0e12;
+}
+
+.screen-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: #f1f2f5;
+}
+
+.muted {
+    color: #9b9fab;
+}
+
+/* ---------- Buttons ---------- */
+
+button.primary {
+    background-image: none;
+    background-color: #3d7bfd;
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-weight: 600;
+}
+
+button.primary:hover {
+    background-image: none;
+    background-color: #4f88ff;
+}
+
+button.secondary {
+    background-image: none;
+    background-color: #1c1f27;
+    color: #f1f2f5;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-weight: 600;
+}
+
+button.secondary:hover {
+    background-image: none;
+    background-color: #262a34;
+}
+
+/* Round arrow button (the original's back icon); the arrow itself follows the direction. */
+button.secondary.back-button {
+    border-radius: 999px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    background-color: rgba(0, 0, 0, 0.34);
+}
+
+.back-arrow {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+button.round-icon {
+    background-image: none;
+    background-color: rgba(28, 31, 39, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    color: #f1f2f5;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0;
+}
+
+button.round-icon:hover {
+    background-color: rgba(61, 123, 253, 0.25);
+    border-color: rgba(61, 123, 253, 0.6);
+}
+
+/* ---------- Sidebar (quiet teal variant of the web sidebar) ---------- */
+
+.sidebar {
+    background-color: #0b111c;
+    border-left: 1px solid rgba(255, 255, 255, 0.06);
+    border-right: none;
+    /* Keep the gear and profile avatar above the desktop's bottom dock. */
+    padding: 14px 8px 56px;
+}
+
+.brand {
+    padding: 2px 7px 6px 7px;
+}
+
+.brand-logo {
+    border-radius: 9px;
+}
+
+.brand-name {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f1f2f5;
+}
+
+.sidebar-item {
+    background-image: none;
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-height: 40px;
+    color: #7f8aa0;
+    box-shadow: none;
+}
+
+.sidebar-item:hover {
+    background-color: rgba(255, 255, 255, 0.04);
+    color: #c9d3e3;
+}
+
+.sidebar-item.active {
+    background-color: rgba(47, 231, 242, 0.07);
+    color: #2fe7f2;
+    border-right: 3px solid #2fe7f2;
+}
+
+.sidebar-label {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sidebar-divider {
+    min-height: 1px;
+    background-color: rgba(255, 255, 255, 0.06);
+    margin: 6px 6px 8px 6px;
+}
+
+.sidebar-profile {
+    padding: 8px 6px;
+    margin-top: 8px;
+}
+
+.profile-ring {
+    border-radius: 999px;
+    background-color: rgba(47, 231, 242, 0.55);
+    border: 2px solid #0b111c;
+    padding: 2px;
+}
+
+.avatar {
+    border-radius: 999px;
+}
+
+.sidebar-avatar {
+    border: 2px solid #0b111c;
+}
+
+.avatar-initial {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.avatar-initial-large {
+    font-size: 46px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.avatar-picture {
+    border-radius: 999px;
+}
+
+/* ---------- Home ---------- */
+
+.home-body {
+    padding: 0 0 32px 0;
+}
+
+.home-scroll {
+    background-color: #0d0e12;
+}
+
+.home-loading,
+.home-error {
+    padding: 80px 20px;
+}
+
+.hero {
+    background-color: #0d0e12;
+}
+
+/* Full-hero fade: the old gradient lived on the bottom-anchored content box and started with a
+   hard horizontal edge. Fading the whole artwork matches the desktop hero instead. */
+.hero-fade {
+    background-image: linear-gradient(
+        to top,
+        #0d0e12 0%,
+        rgba(13, 14, 18, 0.92) 8%,
+        rgba(13, 14, 18, 0.6) 22%,
+        rgba(13, 14, 18, 0.25) 40%,
+        rgba(13, 14, 18, 0.06) 58%,
+        rgba(13, 14, 18, 0) 72%
+    );
+}
+
+.hero-shade {
+    background-image: none;
+    background-color: transparent;
+    padding: 32px 40px;
+}
+
+.hero-title {
+    font-size: 46px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.hero-meta {
+    font-size: 14px;
+    color: #e7e8ec;
+}
+
+.hero-description {
+    font-size: 14px;
+    color: #d6d8de;
+}
+
+
+/* White pill for "Detalhes" over the artwork, as the web hero. */
+.hero button.secondary {
+    background-image: none;
+    background-color: #ffffff;
+    color: #0d0e12;
+    border: 0;
+    border-radius: 999px;
+    padding: 12px 26px;
+    font-weight: 700;
+}
+
+.hero button.secondary:hover {
+    background-color: #e9e9e9;
+}
+
+.home-row {
+    padding: 14px 0 6px 0;
+}
+
+.row-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #f1f2f5;
+    margin-bottom: 8px;
+}
+
+.row-addon {
+    font-size: 12px;
+    color: #9b9fab;
+}
+
+/* Final "+" card of a Home row, like the web `.card.see-all`. */
+.see-all-card {
+    border: 1px dashed #3a3f4d;
+    border-radius: 12px;
+    background-color: #14161c;
+}
+
+.see-all-plus {
+    font-size: 52px;
+    font-weight: 300;
+    color: #3d7bfd;
+}
+
+/* ---------- Cards ---------- */
+
+.poster-card-btn {
+    background-image: none;
+    background: transparent;
+    border: none;
+    padding: 0;
+    box-shadow: none;
+}
+
+.poster-card {
+    background: transparent;
+    padding: 0;
+}
+
+.card-art {
+    border-radius: 12px;
+    background-color: #1c1f27;
+    transition: transform 200ms ease-out, box-shadow 200ms ease-out;
+}
+
+.poster-card-btn:hover .card-art {
+    transform: translate(0, -4px) scale(1.03);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 0 2px #3d7bfd;
+}
+
+/* Hover preview (web `.hover-preview`): GTK has no transform, so this is the popup. */
+popover.hover-preview contents {
+    background-color: #121722;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 0;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.hover-preview-title {
+    font-weight: 700;
+    font-size: 16px;
+    color: #f1f2f5;
+}
+
+.hover-preview-meta {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #9b9fab;
+}
+
+.hover-preview-desc {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #d6d8de;
+}
+
+.card-badge {
+    background-color: #f5c518;
+    color: #111111;
+    border-radius: 5px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.card-title {
+    margin-top: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    color: #f1f2f5;
+}
+
+.card-subtitle {
+    font-size: 12px;
+    color: #9b9fab;
+}
+
+.card-progress trough {
+    background-color: rgba(255, 255, 255, 0.22);
+    border-radius: 0;
+    min-height: 4px;
+}
+
+.card-progress progress {
+    background-color: #3d7bfd;
+    border-radius: 0;
+}
+
+/* ---------- "Quem está assistindo?" ---------- */
+
+/* ---------- Welcome (first opening) ---------- */
+
+.welcome-screen {
+    padding: 40px;
+    background-image: radial-gradient(circle at 50% 42%, rgba(61, 42, 122, 0.42), rgba(11, 10, 18, 0) 70%);
+    background-color: #0b0a12;
+}
+
+.welcome-card {
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 20px;
+    padding: 32px;
+}
+
+.welcome-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #f1f2f5;
+}
+
+.profiles-screen {
+    padding: 40px;
+    background-image: radial-gradient(circle at 50% 42%, rgba(61, 42, 122, 0.42), rgba(11, 10, 18, 0) 70%);
+    background-color: #0b0a12;
+}
+
+.who-logo {
+    margin-bottom: 4px;
+}
+
+.who-title {
+    font-size: 34px;
+    font-weight: 700;
+    color: #f1f2f5;
+    margin-bottom: 18px;
+}
+
+.profile-card {
+    background-image: none;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 8px;
+}
+
+.profile-card:hover {
+    background: transparent;
+}
+
+.profile-avatar-ring {
+    border-radius: 999px;
+    border: 4px solid rgba(255, 255, 255, 0.16);
+    padding: 4px;
+}
+
+.profile-lock {
+    font-size: 15px;
+}
+
+.profile-name {
+    font-size: 19px;
+    font-weight: 600;
+    color: #d7deea;
+}
+
+.profile-card:hover .profile-name {
+    color: #ffffff;
+}
+
+/* PIN modal — same dimensions as the web `.pin-modal`/`.pin-pad`. */
+.pin-backdrop {
+    background-color: rgba(0, 0, 0, 0.55);
+}
+
+.pin-modal {
+    min-width: 380px;
+    padding: 20px 24px;
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 16px;
+}
+
+.pin-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #f1f2f5;
+}
+
+.pin-dot {
+    min-width: 16px;
+    min-height: 16px;
+    border: 2px solid #9b9fab;
+    border-radius: 999px;
+}
+
+.pin-dot.filled {
+    background-color: #f1f2f5;
+    border-color: #f1f2f5;
+}
+
+.pin-dot.error {
+    border-color: #ff6b6b;
+}
+
+.pin-message {
+    min-height: 20px;
+    font-size: 13px;
+    color: #9b9fab;
+}
+
+.pin-message.pin-error {
+    color: #ff6b6b;
+}
+
+button.pin-key {
+    background-image: none;
+    background-color: #1c1f27;
+    border: 1px solid #2a2e39;
+    border-radius: 12px;
+    min-width: 64px;
+    min-height: 46px;
+    font-size: 19px;
+    color: #f1f2f5;
+}
+
+button.pin-key:hover {
+    background-color: #262a34;
+}
+
+button.ghost {
+    background-image: none;
+    background-color: transparent;
+    border: 1px solid #3a3f4d;
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    color: #d7deea;
+}
+
+button.ghost:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.error-text {
+    color: #ff6b6b;
+}
+
+/* ---------- Details ---------- */
+
+.details-body {
+    background-color: #0d0e12;
+}
+
+.details-hero {
+    background-color: #0d0e12;
+}
+
+.details-hero-shade {
+    background-image: linear-gradient(0deg, #0d0e12 0%, rgba(13, 14, 18, 0) 55%);
+}
+
+.details-poster {
+    border-radius: 12px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.cast-card {
+    min-width: 96px;
+}
+
+button.cast-button {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    padding: 4px;
+    border-radius: 12px;
+}
+
+button.cast-button:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+button.cast-button:focus-visible {
+    outline: 2px solid #3d7bfd;
+    outline-offset: 2px;
+}
+
+/* MDBList external ratings on the details header (web `.rating-chip`). */
+.rating-chip {
+    background-color: #1c1f27;
+    border: 1px solid #2a2e39;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+    color: #9b9fab;
+}
+
+.rating-chip .rating-source {
+    color: #f1f2f5;
+    font-weight: 700;
+}
+
+.rating-chip.certified {
+    border-color: #e8b23a;
+}
+
+/* Studios and networks of the details page (web `.company-logo`). */
+.company-logo {
+    background-color: rgba(255, 255, 255, 0.92);
+    color: #111111;
+    border: 1px solid #2a2e39;
+    border-radius: 999px;
+    padding: 3px 10px;
+    min-height: 30px;
+}
+
+button.company-logo {
+    background-image: none;
+}
+
+button.company-logo:hover,
+button.company-logo:focus-visible {
+    box-shadow: 0 0 0 2px #2fe7f2;
+}
+
+.company-logo-name {
+    color: #111111;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cast-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #f1f2f5;
+}
+
+.cast-role {
+    font-size: 12px;
+    color: #9b9fab;
+}
+
+.details-description {
+    color: #d6d8de;
+    font-size: 14px;
+}
+
+.details-genres {
+    color: #9b9fab;
+    font-size: 13px;
+}
+
+.episode-row {
+    background-image: none;
+    background-color: #1c1f27;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 8px;
+    color: #f1f2f5;
+}
+
+.episode-row:hover {
+    background-color: #262a34;
+}
+
+.episode-play {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 10px;
+    padding: 2px;
+    color: #f1f2f5;
+}
+
+.episode-play.watched {
+    background-color: rgba(61, 123, 253, 0.12);
+}
+
+.watched-badge {
+    color: #62d39a;
+    font-weight: 700;
+    font-size: 13px;
+    background-color: rgba(98, 211, 154, 0.12);
+    border-radius: 8px;
+    padding: 2px 8px;
+}
+
+.details-bg-normal .hero-art,
+.details-bg-dominant .hero-art {
+    filter: brightness(0.85);
+}
+
+.details-bg-cinematic .hero-art {
+    filter: brightness(0.6) saturate(1.2);
+}
+
+.episode-number {
+    font-weight: 700;
+    color: #9b9fab;
+    font-size: 13px;
+}
+
+.episode-title {
+    font-weight: 600;
+    color: #f1f2f5;
+}
+
+.details-title {
+    font-size: 34px;
+}
+
+.episode-thumb {
+    border-radius: 8px;
+    background-color: #14161c;
+}
+
+/* ---------- Streams window ---------- */
+
+.streams-window {
+    background-color: #0d0e12;
+}
+
+window.streams-window {
+    background-color: #0e1322;
+    border: 1px solid rgba(76, 157, 230, 0.30);
+    border-radius: 18px;
+}
+
+.streams-close {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 999px;
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: #d5dae5;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.streams-close:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+.streams-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #f4f6fb;
+}
+
+.streams-subtitle {
+    font-size: 12px;
+    color: #8e95a5;
+}
+
+.chips-scroll {
+    background: transparent;
+}
+
+.chips-scroll scrollbar {
+    min-height: 4px;
+}
+
+.stream-row {
+    background-image: none;
+    background-color: #1a1e28;
+    border: 1px solid rgba(255, 255, 255, 0.03);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 4px;
+    color: #f1f2f5;
+}
+
+.resume-banner {
+    background-image: none;
+    background-color: #1a1e28;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin: 10px 32px 0 32px;
+}
+
+.stream-download {
+    background-image: none;
+    background-color: #1a1e28;
+    border: 1px solid rgba(255, 255, 255, 0.03);
+    border-radius: 12px;
+    padding: 10px;
+    color: #f1f2f5;
+}
+
+.stream-row:hover {
+    background-color: #1c1f27;
+    border-color: rgba(76, 157, 230, 0.4);
+}
+
+.stream-name {
+    font-weight: 600;
+    font-size: 13.5px;
+    color: #f1f2f5;
+}
+
+.stream-meta {
+    font-size: 12px;
+    color: #9b9fab;
+}
+
+.stream-source {
+    font-weight: 600;
+    font-size: 13px;
+    color: #f1f2f5;
+}
+
+.stream-quality {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #aeb4c2;
+}
+
+.stream-flags {
+    font-size: 13px;
+}
+
+.provider-badge {
+    border-radius: 5px;
+    padding: 0 5px;
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #ffca8a;
+    background-color: rgba(255, 165, 58, 0.22);
+    border: 1px solid rgba(255, 165, 58, 0.35);
+}
+
+.stream-badge {
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    color: #f4f5fb;
+}
+
+.badge-violet { background-color: rgba(122, 92, 255, 0.28); }
+.badge-blue { background-color: rgba(61, 123, 253, 0.28); }
+.badge-cyan { background-color: rgba(47, 231, 242, 0.18); color: #8df3f9; }
+.badge-orange { background-color: rgba(255, 165, 58, 0.22); color: #ffc27a; }
+.badge-green { background-color: rgba(106, 211, 138, 0.20); color: #8ee0a8; }
+.badge-gray { background-color: rgba(148, 156, 173, 0.18); color: #c6cbd6; }
+.badge-red { background-color: rgba(229, 46, 46, 0.24); color: #ff9a9a; }
+
+.stream-row-old {
+    background-image: none;
+    background-color: #1c1f27;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: #f1f2f5;
+}
+
+.source-filters {
+    background-color: #0a1120;
+}
+
+.chip {
+    background-image: none;
+    border: 1px solid #2a2e39;
+    background-color: #1c1f27;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    color: #f1f2f5;
+}
+
+.chip.active {
+    background-color: rgba(61, 123, 253, 0.18);
+    border-color: #3d7bfd;
+}
+
+.stream-name {
+    font-weight: 600;
+    color: #f1f2f5;
+}
+
+.stream-detail {
+    color: #9b9fab;
+    font-size: 13px;
+}
+
+.stream-chips {
+    color: #3d7bfd;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* ---------- Placeholder screens ---------- */
+
+.placeholder-screen {
+    padding: 60px;
+}
+
+/* ---------- Player: the same quiet teal controls as the original ---------- */
+
+.player-container {
+    background-color: #000000;
+}
+
+.player-top-bar {
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.35) 60%, transparent);
+    padding: 18px 24px 36px 24px;
+}
+
+.player-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.player-controls-bar {
+    background-image: linear-gradient(to top, rgba(2, 6, 12, 0.94), rgba(2, 6, 12, 0.65) 55%, transparent);
+    padding: 28px 16px 12px 16px;
+}
+
+.pc-btn {
+    background-image: none;
+    background-color: rgba(22, 30, 44, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    color: #f0fbff;
+    min-height: 38px;
+    min-width: 38px;
+    padding: 0 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.pc-btn:hover {
+    background-color: rgba(47, 231, 242, 0.16);
+    border-color: rgba(47, 231, 242, 0.65);
+}
+
+.pc-play {
+    min-width: 46px;
+    border-color: rgba(47, 231, 242, 0.65);
+    background-color: rgba(47, 231, 242, 0.14);
+}
+
+.pc-panel {
+    background-color: rgba(22, 30, 44, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 12px;
+    padding: 4px 10px;
+}
+
+.time-label {
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    color: #e6fbfd;
+    margin: 0 6px;
+}
+
+.timeline-scale trough {
+    background-color: rgba(255, 255, 255, 0.18);
+    min-height: 5px;
+    border-radius: 4px;
+}
+
+.timeline-scale highlight {
+    background-color: #2fe7f2;
+    border-radius: 4px;
+}
+
+.timeline-scale slider {
+    background-color: #eaffff;
+    border: 2px solid #2fe7f2;
+    border-radius: 50%;
+    min-width: 14px;
+    min-height: 14px;
+    margin: -5px 0;
+}
+
+.volume-scale trough {
+    background-color: rgba(255, 255, 255, 0.22);
+    min-height: 4px;
+    border-radius: 4px;
+}
+
+.volume-scale highlight {
+    background-color: #2fe7f2;
+    border-radius: 4px;
+}
+
+.volume-scale slider {
+    background-color: #ffffff;
+    border-radius: 50%;
+    min-width: 12px;
+    min-height: 12px;
+    margin: -4px 0;
+}
+
+popover.player-popover contents {
+    background-color: rgba(10, 13, 20, 0.96);
+    border: 1px solid rgba(47, 231, 242, 0.3);
+    border-radius: 12px;
+    color: #e6fbfd;
+    padding: 8px;
+}
+
+.track-row {
+    background-image: none;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #e6fbfd;
+}
+
+.track-row:hover {
+    background-color: rgba(47, 231, 242, 0.12);
+}
+
+.error-panel {
+    background-color: rgba(90, 10, 10, 0.85);
+    border: 1px solid rgba(255, 120, 120, 0.4);
+    border-radius: 10px;
+    padding: 14px 18px;
+    color: #ffe8e8;
+}
+
+.delay-row {
+    background-image: none;
+    padding: 2px 4px;
+}
+
+/* Rich player menus: subtitle list/settings and image enhancement. */
+popover.player-menu-popover contents {
+    padding: 10px;
+}
+
+.pc-menu-tabs {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 3px;
+}
+
+.pc-menu-tab {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    color: #9fb3bd;
+    min-height: 32px;
+    padding: 0 10px;
+}
+
+.pc-menu-tab.active {
+    background-color: #1d3b44;
+    color: #eaffff;
+    box-shadow: inset 0 -2px 0 #2fe7f2;
+}
+
+.pc-menu-title {
+    color: #e6fbfd;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 6px 4px 0 4px;
+}
+
+.pc-menu-note {
+    color: #9fb3bd;
+    font-size: 12px;
+    padding: 0 4px;
+}
+
+.pc-menu-row {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+.pc-menu-row-title {
+    color: #f1f7fa;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.pc-menu-row-hint {
+    color: #9fb3bd;
+    font-size: 12px;
+}
+
+.pc-menu-row:hover,
+.pc-menu-row.active {
+    background-color: rgba(47, 231, 242, 0.14);
+    border-color: rgba(47, 231, 242, 0.55);
+}
+
+.pc-menu-choice,
+.pc-menu-step {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #dbe9ee;
+    min-height: 32px;
+    padding: 0 8px;
+}
+
+.pc-menu-choice.active,
+.pc-menu-choice:hover,
+.pc-menu-step:hover {
+    background-color: rgba(47, 231, 242, 0.16);
+    border-color: rgba(47, 231, 242, 0.6);
+    color: #ffffff;
+}
+
+.pc-menu-wide {
+    background-image: none;
+    background-color: transparent;
+    border: 1px solid rgba(47, 231, 242, 0.4);
+    border-radius: 8px;
+    color: #2fe7f2;
+    min-height: 34px;
+    margin-top: 6px;
+}
+
+.pc-delay-row {
+    margin: 0 2px;
+}
+
+.pc-slider-row slider {
+    background-color: #2fe7f2;
+}
+
+/* ---------- Home hero carousel ---------- */
+
+.hero-carousel {
+    background-color: #0d0e12;
+}
+
+.hero-arrow {
+    background-image: none;
+    background-color: rgba(13, 14, 18, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    color: #e8f9fb;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 10px;
+}
+
+.hero-arrow:hover {
+    background-color: rgba(47, 231, 242, 0.16);
+    border-color: rgba(47, 231, 242, 0.6);
+}
+
+.hero-dots {
+    padding: 2px;
+}
+
+.hero-dot {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.28);
+    border: 0;
+    border-radius: 99px;
+    min-height: 8px;
+    min-width: 8px;
+    padding: 0;
+}
+
+.hero-dot:hover {
+    background-color: rgba(255, 255, 255, 0.5);
+}
+
+.hero-dot.active {
+    background-color: #2fe7f2;
+}
+
+/* ---------- Profile switcher popover (sidebar avatar) ---------- */
+
+popover.profile-menu contents {
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.profile-menu-title {
+    padding: 4px 8px 6px;
+    font-size: 12px;
+}
+
+.profile-option {
+    background-image: none;
+    background-color: transparent;
+    border: 0;
+    border-radius: 10px;
+    padding: 8px;
+    color: #f1f2f5;
+    box-shadow: none;
+}
+
+.profile-option:hover {
+    background-color: #1c1f27;
+}
+
+.profile-option.active {
+    background-color: rgba(61, 123, 253, 0.18);
+}
+
+.profile-option.manage {
+    border-top: 1px solid #2a2e39;
+    border-radius: 0 0 10px 10px;
+    margin-top: 4px;
+    padding-top: 10px;
+    color: #9b9fab;
+}
+
+.profile-option-avatar {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.profile-option-name {
+    font-weight: 600;
+    color: #f1f2f5;
+}
+
+.profile-check {
+    color: #3d7bfd;
+    font-weight: 700;
+    min-width: 16px;
+}
+
+/* Skip intro/recap/credits button of the player. */
+.skip-button {
+    background-image: none;
+    background-color: rgba(8, 14, 22, 0.88);
+    border: 1px solid rgba(47, 231, 242, 0.55);
+    border-radius: 10px;
+    color: #e6fbfd;
+    padding: 11px 18px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.skip-button:hover {
+    background-color: rgba(16, 52, 62, 0.95);
+}
+
+/* ---------- Downloads (web `.download-row`) ---------- */
+
+.download-row {
+    background-color: #1c1f27;
+    border-radius: 10px;
+    padding: 10px 14px;
+}
+
+.download-progress {
+    min-height: 4px;
+    margin-top: 6px;
+}
+
+.download-progress trough {
+    background-color: #2a2e39;
+    border-radius: 2px;
+    min-height: 4px;
+}
+
+.download-progress progress {
+    background-color: #3d7bfd;
+    border-radius: 2px;
+    min-height: 4px;
+}
+
+/* ---------- Live TV: three panes (VyseTV layout) ---------- */
+
+/* Small live preview: a real mpv GLArea with just the essentials. */
+.preview-player {
+    background-color: #000000;
+    border-radius: 12px;
+    margin: 10px 10px 0 10px;
+}
+
+.preview-player glarea {
+    min-height: 320px;
+}
+
+.preview-controls {
+    background-image: linear-gradient(to top, rgba(2, 6, 12, 0.92), rgba(2, 6, 12, 0.35));
+}
+
+.live-pane {
+    background-color: #0e1020;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+}
+
+.pane-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: #f4f5fb;
+}
+
+.section-tabs {
+    padding: 3px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.section-tabs button.chip {
+    border: none;
+    background-color: transparent;
+    border-radius: 9px;
+    padding: 5px 14px;
+}
+
+.section-tabs button.chip.active {
+    background-color: #3d7bfd;
+    color: #ffffff;
+}
+
+entry.pane-search {
+    background-image: none;
+    background-color: #171a2e;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 10px;
+    color: #f4f5fb;
+    min-height: 34px;
+    padding: 4px 10px;
+}
+
+.preview-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #f4f5fb;
+}
+
+/* ---------- Live TV: program guide (web `.epg-item`) ---------- */
+
+.epg-item {
+    background-color: #14161c;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+}
+
+.epg-item.past {
+    opacity: 0.5;
+}
+
+.epg-item.now {
+    background-color: rgba(47, 231, 242, 0.08);
+    border-color: rgba(47, 231, 242, 0.4);
+}
+
+.epg-time {
+    min-width: 56px;
+    font-weight: 600;
+    font-size: 14px;
+    color: #f1f2f5;
+}
+
+.epg-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: #f1f2f5;
+}
+
+.epg-badge {
+    background-color: #2fe7f2;
+    color: #0b111c;
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.epg-desc {
+    font-size: 13px;
+    color: #c9cfda;
+}
+
+.epg-progress {
+    min-height: 4px;
+}
+
+.epg-progress trough {
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+    min-height: 4px;
+}
+
+.epg-progress progress {
+    background-color: #2fe7f2;
+    border-radius: 4px;
+    min-height: 4px;
+}
+
+/* ---------- Live TV (web `.channel` rows + `.cat-item` column) ---------- */
+
+list.channel-list-view,
+list.channel-list-view row,
+list.channel-list-view row:hover,
+list.channel-list-view row:selected,
+listview.channel-list-view listitem,
+listview.channel-list-view listitem:selected,
+listview.channel-list-view listitem:focus-within {
+    background-color: #0e1020;
+}
+
+.channel-row,
+.channel-row:hover,
+.channel-row.active {
+    min-height: 58px;
+    background-color: #0e1020;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    padding: 2px 4px;
+    margin-bottom: 2px;
+}
+
+.channel-row.active {
+    border-color: rgba(61, 123, 253, 0.65);
+}
+
+button.channel-main {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 10px;
+    padding: 8px 10px;
+    color: #f1f2f5;
+}
+
+.channel-logo {
+    background-color: #0e1020;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+}
+
+.channel-name {
+    font-weight: 600;
+    color: #f1f2f5;
+}
+
+button.channel-fav {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    font-size: 18px;
+    color: #9b9fab;
+    padding: 8px 12px;
+}
+
+button.channel-fav:hover {
+    color: #f1f2f5;
+}
+
+button.channel-fav.on {
+    color: #ffc84a;
+}
+
+button.cat-item {
+    background-image: none;
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: #9b9fab;
+    font-size: 14px;
+}
+
+button.cat-item:hover {
+    background-color: rgba(63, 147, 220, 0.10);
+    color: #f1f2f5;
+}
+
+button.cat-item.active {
+    background-image: linear-gradient(180deg, #1b2b47, #15223a);
+    border-color: rgba(76, 157, 230, 0.55);
+    color: #f1f2f5;
+    font-weight: 600;
+}
+
+.cat-name {
+    font-weight: inherit;
+}
+
+.cat-item .count {
+    color: #9b9fab;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.live-match {
+    color: #ff6b6b;
+    font-weight: 700;
+}
+
+.pip-window {
+    background-color: #000000;
+}
+
+/* ---------- Settings → Services ---------- */
+
+.settings-subhead {
+    font-size: 20px;
+    font-weight: 700;
+    color: #f1f2f5;
+    margin: 18px 0 12px;
+}
+
+.setting-row {
+    background-color: #14161c;
+    border-radius: 10px;
+    padding: 14px 16px;
+}
+
+/* ---------- Settings → Addons (original stat cards and addon cards) ---------- */
+
+.stat-card {
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 12px;
+    padding: 14px 18px;
+}
+
+.stat-value {
+    font-size: 26px;
+    font-weight: 700;
+    color: #f1f2f5;
+}
+
+.settings-card {
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 12px;
+    padding: 16px 18px;
+}
+
+.addon-card {
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.addon-name {
+    font-weight: 700;
+    color: #f1f2f5;
+}
+
+.addon-logo {
+    background-color: #0e1020;
+    border-radius: 8px;
+}
+
+.addon-badge {
+    border: 1px solid #2a2e39;
+    background-color: rgba(255, 255, 255, 0.04);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11px;
+    color: #9b9fab;
+}
+
+.addon-badge.active {
+    color: #6ad38a;
+    border-color: rgba(106, 211, 138, 0.45);
+}
+
+button.icon-action {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    padding: 4px 6px;
+    font-size: 16px;
+    color: #9b9fab;
+}
+
+button.icon-action:hover {
+    color: #f1f2f5;
+}
+
+.provider-card {
+    background-color: #1c1f27;
+    border: 1px solid #2a2e39;
+    border-radius: 12px;
+    padding: 16px;
+}
+
+.provider-card .muted {
+    font-size: 13px;
+}
+
+.device-code {
+    background-color: #0d0e12;
+    color: #3d7bfd;
+    border: 1px solid #3d7bfd;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 3px;
+}
+
+button.link {
+    background-image: none;
+    background-color: transparent;
+    color: #3d7bfd;
+    border: none;
+    border-radius: 6px;
+    padding: 2px 4px;
+    text-decoration: underline;
+}
+
+button.link:hover {
+    background-color: rgba(61, 123, 253, 0.12);
+}
+
+/* ---------- Search / Discover (web parity) ---------- */
+
+.discover-title {
+    font-size: 30px;
+    font-weight: 700;
+    color: #f1f2f5;
+    margin: 6px 0 14px;
+}
+
+.discover-context {
+    font-size: 12px;
+    padding: 0 0 10px;
+}
+
+.search-history-head {
+    font-size: 13px;
+    color: #9b9fab;
+}
+
+.history-chip {
+    border: 1px solid #2a2e39;
+    background-color: #1c1f27;
+    border-radius: 999px;
+}
+
+.history-chip:hover {
+    border-color: rgba(76, 157, 230, 0.6);
+}
+
+button.history-term {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    padding: 7px 12px;
+    color: #f1f2f5;
+    font-size: 14px;
+}
+
+button.history-remove {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    padding: 4px 10px 6px 6px;
+    color: #9b9fab;
+    font-size: 18px;
+}
+
+button.history-remove:hover {
+    color: #f1f2f5;
+}
+
+/* ---------- Parity polish with the web design ---------- */
+
+entry {
+    background-color: #1c1f27;
+    color: #f1f2f5;
+    border: 1px solid #2a2e39;
+    border-radius: 12px;
+    padding: 10px 14px;
+    min-height: 40px;
+}
+
+entry:focus {
+    border-color: #3d7bfd;
+}
+
+.settings-nav {
+    background-color: #14161c;
+    border-right: 1px solid #2a2e39;
+    padding: 20px 12px;
+}
+
+.small {
+    font-size: 12px;
+}
+
+button.nav-group-head {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 10px;
+    padding: 8px 12px;
+    color: #d2dae6;
+    font-weight: 600;
+}
+
+button.nav-group-head:hover {
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+button.sidebar-item.nav-sub {
+    padding-right: 30px;
+    font-size: 13px;
+}
+
+
+
+.profiles-manager {
+    background-color: transparent;
+}
+
+.profile-manage-card {
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 14px;
+    padding: 12px;
+    min-width: 120px;
+}
+
+button.profile-manage-card.add {
+    background-image: none;
+    background-color: transparent;
+    border: 1px dashed #3a3f4d;
+    border-radius: 14px;
+    padding: 12px;
+    min-width: 120px;
+}
+
+button.profile-manage-card.add:hover {
+    border-color: #3d7bfd;
+}
+
+.chip.danger {
+    color: #ff6b6b;
+}
+
+button.swatch {
+    background-image: none;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    padding: 0;
+}
+
+button.swatch.active {
+    border-color: #ffffff;
+}
+
+button.avatar-choice {
+    background-image: none;
+    background-color: #1c1f27;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    padding: 0;
+    font-size: 20px;
+    color: #9b9fab;
+}
+
+button.avatar-choice.active {
+    border-color: #2fe7f2;
+}
+
+button.edit-badge {
+    background-image: none;
+    background-color: #3d7bfd;
+    color: #ffffff;
+    border: 2px solid #0b0a12;
+    border-radius: 999px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    margin-bottom: 2px;
+}
+
+button.delete-badge {
+    background-image: none;
+    background-color: rgba(255, 107, 107, 0.9);
+    color: #ffffff;
+    border: 2px solid #0b0a12;
+    border-radius: 999px;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+}
+
+.profiles-manager-form {
+    background-color: #14161c;
+    border: 1px solid #2a2e39;
+    border-radius: 14px;
+    padding: 16px;
+}
+
+.stats-label {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+    color: #2fe7f2;
+}
+
+.poster-card-btn:hover .card-art {
+    outline: 2px solid #3d7bfd;
+    outline-offset: -2px;
+}
+
+/* Keyboard navigation: an outward ring survives above the artwork (an inset outline would be
+   painted under the cover). */
+.poster-card-btn:focus .card-art,
+.poster-card-btn:focus-visible .card-art {
+    outline: 3px solid #3d7bfd;
+    outline-offset: 2px;
+    border-radius: 12px;
+}
+
+.episode-play:hover {
+    background-color: rgba(61, 123, 253, 0.12);
+}
+
+.device-code {
+    font-family: "JetBrains Mono", monospace;
+}
+
+.hero-imdb {
+    background-color: #f5c518;
+    color: #111111;
+    border-radius: 5px;
+    padding: 3px 7px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+/* Who is watching: the original has no card — only a centred column on a tinted backdrop. */
+.who-card {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+}
+
+button.who-manage {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #d7deea;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 12px 34px;
+    min-width: 0;
+    margin-top: 22px;
+    font-size: 16px;
+}
+
+button.who-manage:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.avatar-initial-large {
+    font-size: 52px;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.avatar-initial-dark {
+    color: #14161c;
+}
+
