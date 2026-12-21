@@ -27,10 +27,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Apple Silicon (arm64). Homebrew no longer provides bottles for Intel macOS
+          # (macos-15-intel), so the Intel build is not part of CI.
           - arch: arm64
             runner: macos-15
-          - arch: x64
-            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
