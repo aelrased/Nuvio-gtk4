@@ -92,12 +92,42 @@ fn ship(dest: &Path, out: &Path, filename: &str) {
     }
 }
 
+/// Windows only: embeds `assets/nuvio-astra.ico` into the executable as resource ID 1, the
+/// application icon Windows shows in Explorer and the taskbar (otherwise GTK4 windows fall back
+/// to the stock GTK cube icon).
+fn embed_windows_icon(manifest: &Path, out: &Path) {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let icon = manifest.join("assets").join("nuvio-astra.ico");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    if !icon.is_file() {
+        println!("cargo:warning=Windows icon not found: {}", icon.display());
+        return;
+    }
+    let rc = out.join("nuvio-icon.rc");
+    let res = out.join("nuvio-icon.res");
+    let icon_path = icon.to_string_lossy().replace('\\', "/");
+    if fs::write(&rc, format!("1 ICON \"{icon_path}\"\n")).is_err() {
+        println!("cargo:warning=Could not write the Windows icon resource script");
+        return;
+    }
+    let windres = env::var("WINDRES").ok().filter(|value| !value.is_empty()).unwrap_or_else(|| "windres".into());
+    match Command::new(&windres).arg("-i").arg(&rc).arg("-O").arg("coff").arg("-o").arg(&res).status() {
+        Ok(status) if status.success() => println!("cargo:rustc-link-arg-bins={}", res.display()),
+        Ok(status) => println!("cargo:warning={windres} failed to compile the Windows icon resource ({status}); the exe will show the default GTK icon"),
+        Err(error) => println!("cargo:warning={windres} not available for the Windows icon resource ({error}); the exe will show the default GTK icon"),
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=NUVIO_USENET_ENGINE");
     println!("cargo:rerun-if-env-changed=NUVIO_USENET_SKIP_DOWNLOAD");
+    println!("cargo:rerun-if-env-changed=WINDRES");
     println!("cargo:rerun-if-changed=build.rs");
 
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    embed_windows_icon(&manifest, &PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")));
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let lib_dir = manifest.join("lib");
