@@ -495,5 +495,5 @@ fn folder_card(
     let collection = collection.clone();
     let folder = folder.clone();
     let on_folder = on_folder.clone();
-    components::card(spec, false, move || on_folder(collection.clone(), folder.clone()))
+    components::card(spec, move || on_folder(collection.clone(), folder.clone()))
 }

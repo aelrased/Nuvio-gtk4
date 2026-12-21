@@ -69,19 +69,19 @@ pub fn back_button(on_back: impl Fn() + 'static) -> Button {
     button
 }
 
-pub fn card(spec: CardSpec<'_>, expand: bool, on_click: impl Fn() + 'static) -> Button {
+pub fn card(spec: CardSpec<'_>, on_click: impl Fn() + 'static) -> Button {
     let button = Button::new();
     button.add_css_class("poster-card-btn");
     button.set_valign(Align::Start);
-    // Grid cards fill their column (the web's `1fr`): posters stay next to each other instead of
-    // floating inside a wide column with a gap. Row cards keep their fixed width.
-    button.set_halign(if expand { Align::Fill } else { Align::Start });
-    button.set_hexpand(expand);
+    // Cards always keep their design width. Letting them expand to fill a sparse grid or row
+    // stretched a single poster across the whole window.
+    button.set_halign(Align::Start);
+    button.set_hexpand(false);
 
     let column = GtkBox::new(Orientation::Vertical, 0);
     column.set_direction(crate::gtk_ui::i18n::text_direction());
-    column.set_halign(if expand { Align::Fill } else { Align::Start });
-    column.set_hexpand(expand);
+    column.set_halign(Align::Start);
+    column.set_hexpand(false);
     column.set_size_request(spec.width, -1);
     column.add_css_class("poster-card");
 
@@ -149,15 +149,10 @@ pub fn card(spec: CardSpec<'_>, expand: bool, on_click: impl Fn() + 'static) -> 
     }
     let art = Overlay::new();
     art.add_css_class("card-art");
-    art.set_halign(if expand { Align::Fill } else { Align::Start });
+    art.set_halign(Align::Start);
     art.set_valign(Align::Start);
-    art.set_hexpand(expand);
+    art.set_hexpand(false);
     art.set_size_request(spec.width, spec.height);
-    if expand {
-        drawing.set_hexpand(true);
-        drawing.set_halign(Align::Fill);
-        drawing.set_valign(Align::Fill);
-    }
     art.set_child(Some(&drawing));
     art.add_overlay(&fallback);
 
@@ -225,7 +220,7 @@ pub fn meta_card(item: &MetaPreview, on_open: &std::rc::Rc<dyn Fn(MetaPreview)>)
         animation: None,
         contain: false,
     };
-    let button = card(spec, false, {
+    let button = card(spec, {
         let item = item.clone();
         let on_open = on_open.clone();
         move || on_open(item.clone())
@@ -234,7 +229,7 @@ pub fn meta_card(item: &MetaPreview, on_open: &std::rc::Rc<dyn Fn(MetaPreview)>)
     button
 }
 
-/// The same card, sized for a grid: a 2:3 poster that fills its column (see `card`).
+/// The same card, sized for a grid: a fixed 2:3 poster (see `card`).
 pub fn meta_grid_card(item: &MetaPreview, on_open: &std::rc::Rc<dyn Fn(MetaPreview)>) -> Button {
     let image = item
         .poster
@@ -253,7 +248,7 @@ pub fn meta_grid_card(item: &MetaPreview, on_open: &std::rc::Rc<dyn Fn(MetaPrevi
         animation: None,
         contain: false,
     };
-    let button = card(spec, true, {
+    let button = card(spec, {
         let item = item.clone();
         let on_open = on_open.clone();
         move || on_open(item.clone())
@@ -416,7 +411,7 @@ pub fn continue_card(
     };
     let entry = entry.clone();
     let on_open = on_open.clone();
-    card(spec, false, move || on_open(entry.clone()))
+    card(spec, move || on_open(entry.clone()))
 }
 
 /// A next-episode card: the episode after a finished one, resumed through the same
@@ -692,7 +687,9 @@ pub fn poster_grid(column_spacing: u32, row_spacing: u32) -> gtk4::Grid {
     grid.set_direction(crate::gtk_ui::i18n::text_direction());
     grid.set_column_spacing(column_spacing);
     grid.set_row_spacing(row_spacing);
-    grid.set_halign(Align::Fill);
+    // Natural width: cards are packed at the start edge and a short row never distributes its
+    // leftover width across the cards (which stretched 1, 3, 5… posters across the window).
+    grid.set_halign(Align::Start);
     grid.set_valign(Align::Start);
     grid
 }

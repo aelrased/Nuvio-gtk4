@@ -352,9 +352,9 @@ impl EntityScreen {
             components::poster_width(),
             14,
         ));
-        // Equal columns filled by the cards: posters sit next to each other with just the grid
-        // spacing between them (the web's `repeat(auto-fill, minmax(150px, 1fr))`).
-        grid.set_homogeneous(true);
+        // Fixed-size cards: posters sit next to each other at their natural width instead of
+        // sharing the whole line when the catalog has only a few items.
+        grid.set_homogeneous(false);
         grid.set_halign(Align::Fill);
         grid.set_valign(Align::Start);
         grid.set_row_spacing(18);

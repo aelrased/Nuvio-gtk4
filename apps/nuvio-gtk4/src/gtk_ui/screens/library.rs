@@ -349,6 +349,7 @@ impl LibraryScreen {
                     title.add_css_class("episode-title");
                     title.set_xalign(crate::gtk_ui::i18n::start_align());
                     title.set_halign(Align::Fill);
+                    title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
                     text.append(&title);
                     let mut details = String::new();
                     if let (Some(season), Some(episode)) = (entry.season, entry.episode) {
@@ -367,6 +368,7 @@ impl LibraryScreen {
                         details.add_css_class("muted");
                         details.set_xalign(crate::gtk_ui::i18n::start_align());
                         details.set_halign(Align::Fill);
+                        details.set_ellipsize(gtk4::pango::EllipsizeMode::End);
                         text.append(&details);
                     }
                     line.append(&text);
