@@ -324,7 +324,7 @@ pub fn build(core: Arc<AppCore>, body: GtkBox, on_play: Rc<dyn Fn(String, String
         &(if usenet::engine_available() {
             t("محرّك Usenet: جاهز.")
         } else {
-            t("محرّك Usenet: غير موجود — ثبّت vyse-usenet أو اضبط NUVIO_USENET_ENGINE.")
+            t("محرّك Usenet: غير موجود — ثبّت nuvio-usenet أو اضبط NUVIO_USENET_ENGINE.")
         }),
     );
     let stop_engine = Button::with_label(&t("إيقاف المحرّك"));

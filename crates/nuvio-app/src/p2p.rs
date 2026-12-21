@@ -22,6 +22,11 @@ pub fn engine_dll() -> Result<PathBuf, String> {
 
 /// Engine folders: state with the app data, the (large) piece cache under the user cache dir.
 pub fn engine_config(core: &AppCore, settings: &P2pSettings) -> EngineConfig {
+    #[cfg(target_os = "macos")]
+    let cache_base = std::env::var_os("HOME")
+        .map(|home| Path::new(&home).join("Library").join("Caches"))
+        .unwrap_or_else(std::env::temp_dir);
+    #[cfg(not(target_os = "macos"))]
     let cache_base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".cache")))

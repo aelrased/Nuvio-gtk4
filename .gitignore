@@ -1,7 +1,9 @@
 /target/
 /apps/nuvio-gtk4/target/
-/apps/nuvio-gtk4/lib/vyse-usenet
-/apps/nuvio-gtk4/lib/vyse-usenet.exe
+/apps/nuvio-gtk4/lib/nuvio-usenet
+/apps/nuvio-gtk4/lib/nuvio-usenet.exe
+/apps/nuvio-gtk4/lib/libnuvio_engine.dylib
+/apps/nuvio-gtk4/lib/libnuvio_engine.so
 /dist/
 **/node_modules/
 **/web/dist/

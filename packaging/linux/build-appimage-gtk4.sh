@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 APP="$ROOT/apps/nuvio-gtk4"
 BIN="${BIN:-$APP/target/release/nuvio-gtk4}"
-ENGINE="${ENGINE:-$APP/lib/vyse-usenet}"
+ENGINE="${ENGINE:-$APP/lib/nuvio-usenet}"
 ICON="${ICON:-$ROOT/packaging/branding/nuvio-astra.png}"
 OUT="${OUT:-$ROOT/dist}"
 VERSION="${VERSION:-0.1.0}"
@@ -34,7 +34,7 @@ APPDIR="$OUT/NuvioAstra.AppDir"
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 install -m 0755 "$BIN" "$APPDIR/usr/bin/nuvio-gtk4"
-install -m 0755 "$ENGINE" "$APPDIR/usr/lib/vyse-usenet"
+install -m 0755 "$ENGINE" "$APPDIR/usr/lib/nuvio-usenet"
 if [[ -n "$WHISPER" ]]; then
   install -m 0644 "$WHISPER" "$APPDIR/usr/lib/libnuvio_whisper.so"
 fi

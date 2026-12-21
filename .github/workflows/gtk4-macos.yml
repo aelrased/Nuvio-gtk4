@@ -1,0 +1,58 @@
+name: gtk4-macos
+
+on:
+  push:
+    paths:
+      - "apps/nuvio-gtk4/**"
+      - "crates/nuvio-app/**"
+      - "crates/nuvio-player/**"
+      - "crates/nuvio-core/**"
+      - "crates/nuvio-store/**"
+      - "crates/nuvio-p2p/**"
+      - "crates/nuvio-sync/**"
+      - "packaging/macos/**"
+      - ".github/workflows/gtk4-macos.yml"
+  pull_request:
+    paths:
+      - "apps/nuvio-gtk4/**"
+      - "crates/**"
+      - "packaging/macos/**"
+      - ".github/workflows/gtk4-macos.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-14
+          - arch: x64
+            runner: macos-13
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies (Homebrew)
+        run: |
+          brew install gtk4 mpv librsvg pkgconf
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Player tests (macOS backend)
+        run: cargo test -p nuvio-player --no-default-features --features gtk4-render
+
+      - name: Build .app and .dmg
+        run: |
+          bash apps/nuvio-gtk4/scripts/build-macos.sh
+          file dist/macos/NuvioAstra.app/Contents/MacOS/nuvio-gtk4
+          otool -L dist/macos/NuvioAstra.app/Contents/MacOS/nuvio-gtk4
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: NuvioAstra-macos-${{ matrix.arch }}
+          path: dist/macos/*.dmg
+          if-no-files-found: error

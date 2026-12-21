@@ -323,8 +323,33 @@ pub fn device_languages() -> Vec<String> {
     vec![String::from_utf16_lossy(&buffer[..(len as usize - 1)])]
 }
 
+#[cfg(target_os = "macos")]
+pub fn device_languages() -> Vec<String> {
+    // Finder-launched apps usually have no LANG; macOS keeps the user's languages in
+    // `AppleLanguages` (e.g. `( "ar-SA", "en-US" )`).
+    if let Ok(output) = std::process::Command::new("defaults").args(["read", "-g", "AppleLanguages"]).output() {
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut out = Vec::new();
+        for part in text.split(|c: char| matches!(c, '(' | ')' | ',' | '"' | '\n' | '\r')) {
+            let tag = part.trim().replace('_', "-");
+            if !tag.is_empty() && !tag.starts_with('(') && !out.contains(&tag) {
+                out.push(tag);
+            }
+        }
+        if !out.is_empty() {
+            return out;
+        }
+    }
+    device_languages_from_env()
+}
+
 #[cfg(not(windows))]
 pub fn device_languages() -> Vec<String> {
+    device_languages_from_env()
+}
+
+#[cfg(not(windows))]
+fn device_languages_from_env() -> Vec<String> {
     let mut out = Vec::new();
     for key in ["LC_ALL", "LANGUAGE", "LANG"] {
         let Ok(value) = std::env::var(key) else {

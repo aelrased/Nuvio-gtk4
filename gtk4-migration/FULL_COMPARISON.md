@@ -94,7 +94,7 @@
 - `servers` (مكتبات/كتالوج/تشغيل عناصر السيرفر).
 - `plugins` (add/refresh/remove/scraper).
 - `next_up`, `enrich`, `badges` (شارات/تواريخ/Next Up).
-- Usenet (ميزة جديدة من مرجع VyseTV): ✅ إعدادات NNTP/Newznab + بحث + تشغيل عبر محرّك `vyse-usenet` (انظر `USENET_REFERENCE.md`)؛ صيغ repo.json/Vega وWebCrypto متبقية.
+- Usenet (ميزة جديدة من مرجع VyseTV): ✅ إعدادات NNTP/Newznab + بحث + تشغيل عبر محرّك `nuvio-usenet` (انظر `USENET_REFERENCE.md`)؛ صيغ repo.json/Vega وWebCrypto متبقية.
 
 ---
 

@@ -82,6 +82,11 @@ mod platform {
     /// Per-user key, stored next to the app data with 0600 permissions (and a 0700 directory).
     /// Losing it invalidates the session file, which is the same outcome as losing a DPAPI profile.
     fn key_path() -> PathBuf {
+        #[cfg(target_os = "macos")]
+        let base = std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Library/Application Support"))
+            .unwrap_or_else(std::env::temp_dir);
+        #[cfg(not(target_os = "macos"))]
         let base = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))

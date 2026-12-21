@@ -96,6 +96,7 @@ are never returned to the webview.
 
 - **Windows 10/11 (x64)** with Microsoft Edge WebView2 (included in Windows 11).
 - **Linux (experimental):** WebKitGTK 4.1, libmpv 2 (`libmpv.so.2`), and X11/XWayland.
+- **macOS 12+ (experimental, native GTK4 client):** see [`apps/nuvio-gtk4/README.md`](apps/nuvio-gtk4/README.md#البناء-والتشغيل-macos).
 
 ## Install
 

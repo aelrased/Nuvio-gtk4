@@ -1,10 +1,12 @@
 //! Embedded libmpv player for the desktop app.
 //!
 //! - [`mpv`]: runtime binding to libmpv (no build-time SDK), loaded with `libloading`.
-//! - [`player`] (Windows): one playback session embedded in a Win32 host window.
-//! - [`linux`] backend (phase 1 of the Linux port): API-compatible placeholder; video playback is
-//!   implemented in phase 2 with X11/Wayland embedding. Keeping the types identical lets the
-//!   desktop app and the UI work unmodified on both platforms.
+//! - [`player`] (Windows): one playback session embedded in a Win32 host window, plus the shared
+//!   render-API path used by the GTK4 client on Windows.
+//! - [`linux`] (Linux only): X11/Wayland embedding for the Tauri shell and the headless render-API
+//!   path used by the GTK4 client.
+//! - [`macos`] (macOS only): independent render-API backend (Quartz + CoreAudio + VideoToolbox),
+//!   sharing only the portable types/plumbing in [`common`] with Linux.
 
 #[cfg(windows)]
 mod enhance;
@@ -23,9 +25,19 @@ pub mod player;
 pub mod win;
 
 #[cfg(not(windows))]
-mod linux;
+mod common;
 #[cfg(not(windows))]
+pub use common::*;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
 pub use linux::*;
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
 
 use std::path::PathBuf;
 use thiserror::Error;
@@ -62,7 +74,7 @@ pub fn locate_libmpv() -> Option<PathBuf> {
 
 /// Finds libmpv on Linux. `NUVIO_LIBMPV` overrides everything; otherwise the system soname is
 /// used (resolved by the dynamic loader, e.g. `/usr/lib/x86_64-linux-gnu/libmpv.so.2`).
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn locate_libmpv() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("NUVIO_LIBMPV").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(path);
@@ -77,4 +89,37 @@ pub fn locate_libmpv() -> Option<PathBuf> {
         .iter()
         .map(PathBuf::from)
         .find(|p| p.is_file() || p.to_str() == Some("libmpv.so.2"))
+}
+
+/// Finds libmpv on macOS. `NUVIO_LIBMPV` overrides everything; otherwise the bundled dylib
+/// (inside the `.app` bundle: `Contents/Frameworks`, `Contents/Resources`, `Contents/MacOS`),
+/// Homebrew's `libmpv.2.dylib`, or the system loader path is used.
+#[cfg(target_os = "macos")]
+pub fn locate_libmpv() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("NUVIO_LIBMPV").map(PathBuf::from).filter(|p| p.is_file()) {
+        return Some(path);
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("libmpv.2.dylib"));
+            candidates.push(dir.join("lib").join("libmpv.2.dylib"));
+            candidates.push(dir.join("..").join("lib").join("libmpv.2.dylib"));
+            candidates.push(dir.join("..").join("Frameworks").join("libmpv.2.dylib"));
+            candidates.push(dir.join("..").join("Resources").join("libmpv.2.dylib"));
+            candidates.push(dir.join("..").join("Resources").join("lib").join("libmpv.2.dylib"));
+        }
+    }
+    for path in [
+        "/opt/homebrew/lib/libmpv.2.dylib",
+        "/usr/local/lib/libmpv.2.dylib",
+        "/opt/homebrew/opt/mpv/lib/libmpv.2.dylib",
+        "/usr/local/opt/mpv/lib/libmpv.2.dylib",
+    ] {
+        candidates.push(PathBuf::from(path));
+    }
+    candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .or_else(|| Some(PathBuf::from("libmpv.2.dylib")))
 }

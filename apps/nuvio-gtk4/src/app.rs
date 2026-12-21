@@ -1537,6 +1537,10 @@ impl GtkApp {
             return glib::Propagation::Proceed;
         }
         let shell = root.as_deref() == Some("shell");
+        // macOS uses Command (META) for the app shortcuts; Ctrl still works for muscle memory.
+        #[cfg(target_os = "macos")]
+        let control = modifiers.contains(ModifierType::CONTROL_MASK) || modifiers.contains(ModifierType::META_MASK);
+        #[cfg(not(target_os = "macos"))]
         let control = modifiers.contains(ModifierType::CONTROL_MASK);
         let shift = modifiers.contains(ModifierType::SHIFT_MASK);
 
@@ -5323,18 +5327,43 @@ fn cycle_count() -> Option<u32> {
     std::env::var("NUVIO_GTK_CYCLES").ok()?.parse().ok()
 }
 
+#[cfg(target_os = "linux")]
 fn process_fd_count() -> usize {
     std::fs::read_dir("/proc/self/fd")
         .map(|entries| entries.count())
         .unwrap_or(0)
 }
 
+#[cfg(not(target_os = "linux"))]
+fn process_fd_count() -> usize {
+    0
+}
+
+#[cfg(target_os = "linux")]
 fn process_rss_mb() -> u64 {
     std::fs::read_to_string("/proc/self/statm")
         .ok()
         .and_then(|text| text.split_whitespace().nth(1)?.parse::<u64>().ok())
         .map(|pages| pages * 4096 / (1024 * 1024))
         .unwrap_or(0)
+}
+
+#[cfg(target_os = "macos")]
+fn process_rss_mb() -> u64 {
+    // SAFETY: getrusage writes into the provided struct; ru_maxrss is in bytes on macOS.
+    unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) == 0 {
+            (usage.ru_maxrss as u64) / (1024 * 1024)
+        } else {
+            0
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn process_rss_mb() -> u64 {
+    0
 }
 
 fn format_clock(seconds: f64) -> String {

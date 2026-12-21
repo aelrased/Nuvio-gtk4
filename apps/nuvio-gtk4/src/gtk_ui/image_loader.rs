@@ -182,7 +182,10 @@ fn memory_put(url: &str, texture: &Texture) {
 }
 
 fn cache_dir() -> Option<PathBuf> {
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Library").join("Caches"))?;
+    #[cfg(all(unix, not(target_os = "macos")))]
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))?;

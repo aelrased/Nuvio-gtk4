@@ -2398,7 +2398,7 @@ impl SettingsScreen {
             "Nuvio Astra — GPL-3.0-only.",
             "libmpv — GPL-2.0-or-later (runtime).",
             "Nuvio Engine (libtorrent) — BSD-3-Clause.",
-            "vyse-usenet engine — GPL-3.0 (VyseTV); see its NOTICE.md and engine/licenses/.",
+            "nuvio-usenet engine — GPL-3.0 (NuvioMedia/nuvio-usenet-engine); see its NOTICE.md and licenses/.",
             "Knaben — knaben.org search index; torrent metadata only.",
             "Easynews — the user's own subscription; searches run from this device.",
             "This product uses the TMDB API but is not endorsed or certified by TMDB.",

@@ -26,9 +26,13 @@ use std::time::{Duration, Instant};
 #[cfg(windows)]
 pub const ENGINE_DLL: &str = "nuvio_engine.dll";
 
-/// Name of the engine when it is rebuilt as a Linux shared library (phase 3 of the port).
-#[cfg(not(windows))]
+/// Name of the engine shared library on Linux.
+#[cfg(target_os = "linux")]
 pub const ENGINE_DLL: &str = "libnuvio_engine.so";
+
+/// Name of the engine shared library on macOS (universal binary from NuvioDesktop).
+#[cfg(target_os = "macos")]
+pub const ENGINE_DLL: &str = "libnuvio_engine.dylib";
 
 /// Trackers the original always adds (`DEFAULT_TRACKERS`).
 pub const DEFAULT_TRACKERS: &[&str] = &[
@@ -215,18 +219,42 @@ pub fn locate_engine() -> Option<PathBuf> {
         return Some(p);
     }
     if let Some(parent) = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)) {
-        let p = parent.join(ENGINE_DLL);
-        if p.is_file() {
+        let mut candidates = vec![parent.join(ENGINE_DLL)];
+        // macOS app bundle: Contents/MacOS/<exe>, dylibs live in Frameworks/Resources.
+        #[cfg(target_os = "macos")]
+        {
+            let contents = parent.parent().unwrap_or(&parent);
+            candidates.push(contents.join("Frameworks").join(ENGINE_DLL));
+            candidates.push(contents.join("Resources").join(ENGINE_DLL));
+            candidates.push(contents.join("Resources").join("lib").join(ENGINE_DLL));
+            candidates.push(contents.join("Resources").join("native").join("macos").join(ENGINE_DLL));
+        }
+        if let Some(p) = candidates.into_iter().find(|p| p.is_file()) {
             return Some(p);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
         let p = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../apps/nuvio-desktop/native/linux/engine")
             .join(ENGINE_DLL);
         if p.is_file() {
             return Some(p);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/nuvio-desktop/native/macos/engine")
+            .join(ENGINE_DLL);
+        if p.is_file() {
+            return Some(p);
+        }
+        for fallback in ["/opt/homebrew/lib", "/usr/local/lib"] {
+            let p = Path::new(fallback).join(ENGINE_DLL);
+            if p.is_file() {
+                return Some(p);
+            }
         }
     }
     None

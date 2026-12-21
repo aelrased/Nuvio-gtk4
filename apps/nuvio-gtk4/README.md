@@ -91,20 +91,57 @@ powershell -NoProfile -ExecutionPolicy Bypass -File apps\nuvio-gtk4\scripts\run-
 
 أوامر لينكس فوق ما اتغيرتش.
 
-محرّك اليوزونت (`vyse-usenet`) يُجمَع مع البناء مثل VyseTV: `build.rs` ينزّل الملف الجاهز
-ويتحقق من SHA-256 ويضعه في `lib/vyse-usenet`. لا يوجد كود Go داخل المشروع، والمحرّك يظل
-عملية خارجية. على ويندوز (x64) يختار `build.rs` ملف `vyse-usenet-windows-amd64.zip` ويشحنه باسم
-`vyse-usenet.exe`؛ على لينكس يظل `lib/vyse-usenet` زي ما هو. لتحديثه أو تشغيله يدويًا:
+## البناء والتشغيل (macOS)
+
+دعم ماك مستقل تمامًا عن كود لينكس وويندوز: مشغل libmpv خاص بماك
+(`crates/nuvio-player/src/macos.rs`: Quartz OpenGL + CoreAudio/AVFoundation + VideoToolbox)،
+تحميل OpenGL من `OpenGL.framework`، مسارات libmpv في `Frameworks`/`Resources` أو Homebrew،
+ومسارات بيانات ماك (`~/Library/Application Support/NuvioNextGen` و`~/Library/Caches/NuvioNextGen`).
+
+المتطلبات (Homebrew + Rust stable + Xcode command line tools):
 
 ```bash
-bash scripts/bundle_usenet_engine.sh       # أو: ./scripts/bundle_usenet_engine.sh aarch64
+brew install gtk4 mpv librsvg pkgconf
+```
+
+بناء حزمة `.app` و`.dmg` (يعمل على macOS فقط):
+
+```bash
+bash apps/nuvio-gtk4/scripts/build-macos.sh
+# الناتج: dist/macos/NuvioAstra.app و dist/macos/NuvioAstra-<version>-<arch>.dmg
+```
+
+السكربت يبني نسخة release، ينزّل محرّك Usenet الرسمي لماك من `build.rs`، ينسخ
+`libmpv.2.dylib` واعتماديات GTK4 في `Contents/Frameworks` مع إعادة كتابة مسارات التحميل،
+ويجمع schemas وicons وgdk-pixbuf loaders في `Contents/Resources`، ثم يوقّع الحزمة
+(ad-hoc افتراضيًا عبر `NUVIO_MACOS_SIGNING_IDENTITY`، وnotarization اختياري عبر
+`NUVIO_MACOS_NOTARY_PROFILE`). محرّك P2P `libnuvio_engine.dylib` العالمي يُجلب من
+NuvioDesktop إن لم يكن موجودًا عبر `NUVIO_ENGINE_DYLIB`.
+
+للتشغيل أثناء التطوير بدون حزمة:
+
+```bash
+cd apps/nuvio-gtk4 && cargo run --release
+```
+
+> git workflow `.github/workflows/gtk4-macos.yml` يبني الحزمتين arm64 (macos-14) وx64 (macos-13).
+
+محرّك اليوزونت (`nuvio-usenet` من `NuvioMedia/nuvio-usenet-engine`، نفس الإصدار اللي
+NuvioDesktop بتستخدمه) يُجمَع مع البناء: `build.rs` ينزّل الملف الجاهز للمنصّة (لينكس x64،
+ويندوز x64، ماك arm64/x64) ويتحقق من SHA-256 ويضعه في `lib/nuvio-usenet` (أو
+`lib/nuvio-usenet.exe` على ويندوز). لا يوجد كود Go داخل المشروع، والمحرّك يظل عملية خارجية.
+لتحديثه أو تشغيله يدويًا:
+
+```bash
+bash scripts/bundle_usenet_engine.sh                  # يكشف النظام تلقائيًا
+bash scripts/bundle_usenet_engine.sh macos-arm64      # أو linux-x64 / macos-x64 / windows-x64
 ```
 
 للتخطي أو تحديد مسارك الخاص:
 
 ```bash
 NUVIO_USENET_SKIP_DOWNLOAD=1 cargo build --release
-NUVIO_USENET_ENGINE=/path/to/vyse-usenet cargo run --release
+NUVIO_USENET_ENGINE=/path/to/nuvio-usenet cargo run --release
 ```
 
 عند التشغيل يبحث التطبيق عن المحرّك بجوار التنفيذي ثم في `lib/`؛ وإن كانت النسخة للقراءة فقط

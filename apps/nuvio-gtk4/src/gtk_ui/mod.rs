@@ -22,8 +22,8 @@ use gtk4::prelude::*;
 /// another factor double-scales the whole UI. Keep 1.0 on both platforms; `NUVIO_GTK_SCALE`
 /// overrides it for users who want denser or larger text.
 fn platform_default_scale() -> f64 {
-    // The user prefers the denser web layout enlarged; 1.5 matches the original GTK3/Linux
-    // appearance on this 2560×1600 (175%) screen. `NUVIO_GTK_SCALE` overrides it.
+    // Windows uses 1.5 (the original GTK3/Linux appearance on a 175% 2560×1600 screen);
+    // Linux and macOS keep 1.0 and follow the display's own scaling. `NUVIO_GTK_SCALE` overrides.
     #[cfg(windows)]
     {
         1.5
@@ -103,7 +103,7 @@ pub fn load_css() {
     // The whole palette is dark; on Windows GTK otherwise follows a light system theme, which
     // leaves default button gradients light under our light text (the Sources rows were unreadable).
     // Linux keeps its existing theme behaviour.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if let Some(settings) = gtk4::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(true);
     }

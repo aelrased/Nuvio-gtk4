@@ -37,7 +37,7 @@
 
 - `crates/nuvio-app/src/services/usenet.rs`: نماذج `Provider` (صيغة `nntps://user:pass@host:port/connections?priority=N`) و`Indexer` و`Settings`، حفظ لكل بروفايل في `AppStore`، عميل Newznab `t=caps` و`t=movie|tvsearch` مع XML آمن (رفض DOCTYPE/entities، حد 4MiB)، و`parse_rss` يستخرج العنوان/NZB/الحجم/IMDb/TVDB/الموسم/الحلقة. 3 اختبارات وحدة.
 - `apps/nuvio-gtk4/src/gtk_ui/screens/usenet_settings.rs`: صفحة «Usenet» في الإعدادات مع إضافة/تعديل/حذف مزوّدي NNTP وindexers، تفعيل عام، وبحث تجريبي يعرض النتائج.
-- **ربط المحرّك**: `usenet::start_engine/open_release/stop_engine` يشغّل `vyse-usenet` عبر bootstrap JSON على stdin، يقرأ المنفذ من stdout، ويفتح NZB عبر `POST /sessions` ثم يمرّر رابط `/stream/…` إلى مشغل GTK4 عبر `GtkApp::play_url` (زر «تشغيل» بجانب كل نتيجة في صفحة Usenet). المسار يُضبط بـ `NUVIO_USENET_ENGINE`.
+- **ربط المحرّك**: `usenet::start_engine/open_release/stop_engine` يشغّل `nuvio-usenet` (المحرّك الرسمي من `NuvioMedia/nuvio-usenet-engine` بنفس بروتوكول VyseTV) عبر bootstrap JSON على stdin، يقرأ المنفذ من stdout، ويفتح NZB عبر `POST /sessions` ثم يمرّر رابط `/stream/…` إلى مشغل GTK4 عبر `GtkApp::play_url` (زر «تشغيل» بجانب كل نتيجة في صفحة Usenet). المسار يُضبط بـ `NUVIO_USENET_ENGINE`.
 - **المتبقي**: دمج نتائج Usenet في نافذة المصادر العامة وشارات الحالة، ودعم صيغ `repo.json`/Vega وWebCrypto.
 
 ## خطة النقل المقترحة إلى GTK4

@@ -2,8 +2,8 @@
 //! NNTP providers and Newznab indexers, kept on this device only. Indexers are searched from Rust
 //! (XML, no DOCTYPE, 4 MiB cap) and releases carry the NZB address the engine opens.
 //!
-//! This slice covers settings + search. Playback uses the separate VyseTV `vyse-usenet` engine
-//! over its documented localhost JSON protocol (see `gtk4-migration/USENET_REFERENCE.md`).
+//! This slice covers settings + search. Playback uses the separate Nuvio `nuvio-usenet` engine
+//! (`NuvioMedia/nuvio-usenet-engine`, protocol 1) over its documented localhost JSON protocol
 
 use nuvio_core::client::AddonClient;
 use nuvio_core::stream::{StreamBehaviorHints, StreamItem};
@@ -792,21 +792,21 @@ fn structured_url(
     Some(url.to_string())
 }
 
-// ---------------------------------------------------------------- engine (vyse-usenet)
+// ---------------------------------------------------------------- engine (nuvio-usenet)
 
-/// The engine is an external Go program shipped by VyseTV (GPL-3.0, see `NOTICE.md` in that repo).
-/// Set `NUVIO_USENET_ENGINE` to its absolute path; otherwise `vyse-usenet` is looked up in PATH.
-/// Where the engine can be, in order: explicit override, the app bundle (beside the executable or
-/// in `lib/`, like VyseTV's AppImage), the path baked in at build time, then PATH. It is always a
-/// separate program — nothing from the Go engine is linked into this app.
+/// The engine is an external Go program shipped by NuvioMedia (`NuvioMedia/nuvio-usenet-engine`,
+/// GPL-3.0, see its `NOTICE.md` and `licenses/`). Set `NUVIO_USENET_ENGINE` to its absolute path;
+/// otherwise `nuvio-usenet` is looked up in PATH. Where the engine can be, in order: explicit
+/// override, the app bundle (beside the executable or in `lib/`), the path baked in at build time,
+/// then PATH. It is always a separate program — nothing from the Go engine is linked into this app.
 #[cfg(windows)]
 fn engine_name() -> &'static str {
-    "vyse-usenet.exe"
+    "nuvio-usenet.exe"
 }
 
 #[cfg(not(windows))]
 fn engine_name() -> &'static str {
-    "vyse-usenet"
+    "nuvio-usenet"
 }
 
 fn engine_candidates() -> Vec<PathBuf> {
@@ -822,6 +822,20 @@ fn engine_candidates() -> Vec<PathBuf> {
             paths.push(dir.join(engine_name()));
             paths.push(dir.join("lib").join(engine_name()));
             paths.push(dir.join("..").join("lib").join(engine_name()));
+            #[cfg(target_os = "macos")]
+            {
+                // Inside `NuvioAstra.app/Contents/MacOS/`: Resources layouts used by macOS bundles.
+                paths.push(dir.join("..").join("Resources").join(engine_name()));
+                paths.push(dir.join("..").join("Resources").join("bin").join(engine_name()));
+                paths.push(dir.join("..").join("Resources").join("lib").join(engine_name()));
+                paths.push(
+                    dir.join("..")
+                        .join("Resources")
+                        .join("native")
+                        .join("macos")
+                        .join(engine_name()),
+                );
+            }
         }
     }
     if let Some(bundled) = option_env!("NUVIO_USENET_BUNDLED") {
@@ -855,7 +869,7 @@ fn runnable_engine() -> Result<PathBuf, String> {
             })
         })
         .ok_or_else(|| {
-            "محرّك Usenet غير موجود. ثبّت vyse-usenet أو اضبط NUVIO_USENET_ENGINE على مساره."
+            "محرّك Usenet غير موجود. ثبّت nuvio-usenet أو اضبط NUVIO_USENET_ENGINE على مساره."
                 .to_string()
         })?;
     if executable(&found) {
@@ -890,7 +904,7 @@ fn runnable_engine() -> Result<PathBuf, String> {
 pub fn engine_path() -> String {
     runnable_engine()
         .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "vyse-usenet".into())
+        .unwrap_or_else(|_| "nuvio-usenet".into())
 }
 
 pub fn engine_available() -> bool {
@@ -939,7 +953,7 @@ pub fn start_engine() -> Result<(), String> {
     }
     if !engine_available() {
         return Err(format!(
-            "محرّك Usenet غير موجود. ثبّت vyse-usenet أو اضبط NUVIO_USENET_ENGINE على مساره."
+            "محرّك Usenet غير موجود. ثبّت nuvio-usenet أو اضبط NUVIO_USENET_ENGINE على مساره."
         ));
     }
     let token = new_token();

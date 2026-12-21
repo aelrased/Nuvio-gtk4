@@ -176,7 +176,11 @@ fn mode_shaders(mode: AnimeMode, weight: Weight) -> Vec<Shader> {
 pub(crate) fn write_shaders(list: &[(String, String)]) -> std::io::Result<Vec<String>> {
     #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME")
+        .map(|home| std::path::PathBuf::from(home).join("Library").join("Caches"))
+        .unwrap_or_else(std::env::temp_dir);
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".cache")))

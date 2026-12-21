@@ -1,12 +1,13 @@
 //! GL function lookup for GTK4's GLArea, without libepoxy.
 //!
-//! Unix: `eglGetProcAddress` covers Wayland/EGL and most X11 setups, `glXGetProcAddressARB`
+//! Linux: `eglGetProcAddress` covers Wayland/EGL and most X11 setups, `glXGetProcAddressARB`
 //! covers GLX, and `dlsym(RTLD_DEFAULT)` covers core symbols exported by the driver.
 //! Windows: `wglGetProcAddress` covers extensions, and `opengl32.dll` exports the core GL 1.1
 //! entry points.
+//! macOS: GTK4's Quartz `GLArea` uses NSOpenGL; the GL entry points live in OpenGL.framework.
 
-#[cfg(unix)]
-mod unix {
+#[cfg(target_os = "linux")]
+mod linux {
     use std::ffi::{c_char, c_void, CString};
     use std::sync::OnceLock;
 
@@ -55,6 +56,42 @@ mod unix {
                 let pointer = function(name.as_ptr());
                 if !pointer.is_null() {
                     return pointer;
+                }
+            }
+            libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr())
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use std::ffi::{c_char, c_void, CString};
+    use std::sync::OnceLock;
+
+    type GlFn = unsafe extern "C" fn();
+
+    fn framework() -> Option<&'static libloading::Library> {
+        static OPENGL: OnceLock<Option<libloading::Library>> = OnceLock::new();
+        OPENGL
+            .get_or_init(|| unsafe {
+                libloading::Library::new("/System/Library/Frameworks/OpenGL.framework/OpenGL").ok()
+            })
+            .as_ref()
+    }
+
+    /// Returns a GL entry point for `name`, or null when the framework does not expose it.
+    pub fn get_proc_address(name: &str) -> *mut c_void {
+        let Ok(name) = CString::new(name) else {
+            return std::ptr::null_mut();
+        };
+        unsafe {
+            if let Some(library) = framework() {
+                if let Ok(symbol) = library.get::<GlFn>(name.as_bytes_with_nul()) {
+                    let function: GlFn = *symbol;
+                    let pointer = function as *const () as *mut c_void;
+                    if !pointer.is_null() {
+                        return pointer;
+                    }
                 }
             }
             libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr())
@@ -116,8 +153,10 @@ mod windows {
     }
 }
 
-#[cfg(unix)]
-pub use unix::get_proc_address;
+#[cfg(target_os = "linux")]
+pub use linux::get_proc_address;
+#[cfg(target_os = "macos")]
+pub use macos::get_proc_address;
 #[cfg(windows)]
 pub use windows::get_proc_address;
 
