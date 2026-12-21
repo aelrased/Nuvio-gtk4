@@ -124,7 +124,28 @@ NuvioDesktop إن لم يكن موجودًا عبر `NUVIO_ENGINE_DYLIB`.
 cd apps/nuvio-gtk4 && cargo run --release
 ```
 
-> git workflow `.github/workflows/gtk4-macos.yml` يبني الحزمتين arm64 (macos-14) وx64 (macos-13).
+> git workflow `.github/workflows/gtk4-macos.yml` يبني حزمة arm64 (Apple Silicon) على `macos-15`.
+
+### التشغيل الأول على macOS (التوقيع وGatekeeper)
+حزمة الماك موقّعة توقيعًا عشوائيًا (ad-hoc) وليست موقّعة بشهادة Apple Developer ID ولا موثّقة (notarized)، لذلك قد يعرض macOS رسالة «Nuvio GTK4 تالفة ولا يمكن فتحها» أو أنه لا يستطيع التحقق من التطبيق عند أول تشغيل. الحل:
+
+1. انسخ `NuvioGTK4.app` إلى `/Applications`.
+2. انقر بزر الماوس الأيمن على `NuvioGTK4.app` → «فتح» → «فتح» مرة أخرى.
+3. أو شغّل:
+```bash
+xattr -r -d com.apple.quarantine /Applications/NuvioGTK4.app
+```
+4. أو من **إعدادات النظام → الخصوصية والأمان** اضغط **فتح على أي حال**.
+
+### نسخة Intel (x86_64)
+Homebrew لم يعد يوفّر حزم Intel لماك، لذا يستخدم سكربت البناء مسارات MacPorts (`/opt/local`) تلقائيًا. من GitHub Actions: شغّل workflow `gtk4-macos` يدويًا (`workflow_dispatch`) مع تفعيل خيار `build_intel`، وسيبني job `build-intel` على `macos-15-intel` بعد تثبيت `gtk4 +quartz` و`mpv` و`librsvg` من MacPorts (ممكن ياخد وقت طويل لأن بعض الحزم تُبنى من المصدر). محليًا على Intel Mac:
+
+```bash
+sudo port -N install gtk4 +quartz mpv librsvg pkgconfig
+export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+export PKG_CONFIG_PATH=/opt/local/lib/pkgconfig
+bash apps/nuvio-gtk4/scripts/build-macos.sh
+```
 
 محرّك اليوزونت (`nuvio-usenet` من `NuvioMedia/nuvio-usenet-engine`، نفس الإصدار اللي
 NuvioDesktop بتستخدمه) يُجمَع مع البناء: `build.rs` ينزّل الملف الجاهز للمنصّة (لينكس x64،
