@@ -16,6 +16,7 @@ use crate::gtk_ui::screens::settings::SettingsScreen;
 use crate::gtk_ui::screens::streams::StreamsDialog;
 use crate::gtk_ui::screens::welcome::WelcomeScreen;
 use crate::gtk_ui::sidebar::{NavRoute, Sidebar, apply_color, initial};
+use crate::gtk_ui::trailer_popup::TrailerPopup;
 use crate::gtk_ui::util::run_blocking;
 use crate::gtk_ui::xtream::Section;
 use crate::player_service::PlayerSession;
@@ -30,6 +31,7 @@ use nuvio_app::streams::StreamEntry;
 use nuvio_app::{AppCore, playback};
 use nuvio_core::autosync::SyncCue;
 use nuvio_core::catalog::MetaPreview;
+use nuvio_core::meta::MetaTrailer;
 use nuvio_player::{LoadRequest, PlayerCommand, PlayerSnapshot, SnapshotSink, VideoConfig};
 use nuvio_store::library::{PlaybackItem, ProgressEntry};
 use std::cell::{Cell, RefCell};
@@ -362,6 +364,9 @@ pub struct GtkApp {
     profiles: Rc<ProfilesScreen>,
     history: RefCell<Vec<Page>>,
     player_widget: FullPlayerWidget,
+    trailer_popup: TrailerPopup,
+    trailer_request: Cell<u64>,
+    trailer_retry: RefCell<Option<(MetaTrailer, String)>>,
     core: Arc<AppCore>,
     session: Rc<RefCell<Option<PlayerSession>>>,
     playing: Rc<RefCell<Option<PlaybackItem>>>,
@@ -747,6 +752,28 @@ pub fn activate(app: &Application) {
     let lang = crate::gtk_ui::i18n::language(&core);
     crate::gtk_ui::i18n::set_language(lang);
 
+    let trailer_popup = TrailerPopup::new(
+        core.clone(),
+        {
+            let app_slot = app_slot.clone();
+            move || {
+                let state = app_slot.borrow().clone();
+                if let Some(state) = state {
+                    state.on_trailer_closed();
+                }
+            }
+        },
+        {
+            let app_slot = app_slot.clone();
+            move || {
+                let state = app_slot.borrow().clone();
+                if let Some(state) = state {
+                    state.retry_trailer();
+                }
+            }
+        },
+    );
+
     let home = HomeScreen::new(
         core.clone(),
         {
@@ -828,10 +855,10 @@ pub fn activate(app: &Application) {
         },
         {
             let app_slot = app_slot.clone();
-            Rc::new(move |key: String| {
+            Rc::new(move |trailer: MetaTrailer, content_title: String| {
                 let state = app_slot.borrow().clone();
                 if let Some(state) = state {
-                    state.play_trailer(key);
+                    state.play_trailer(trailer, content_title);
                 }
             })
         },
@@ -1074,7 +1101,10 @@ pub fn activate(app: &Application) {
     root.add_named(&player_widget.root, Some("player"));
     root.add_named(&profiles.root, Some("profiles"));
     root.add_named(&welcome.root, Some("welcome"));
-    window.set_child(Some(&root));
+    let window_root = gtk4::Overlay::new();
+    window_root.set_child(Some(&root));
+    window_root.add_overlay(&trailer_popup.root);
+    window.set_child(Some(&window_root));
 
     let state = Rc::new(GtkApp {
         window: window.clone(),
@@ -1094,6 +1124,9 @@ pub fn activate(app: &Application) {
         profiles: profiles.clone(),
         history: RefCell::new(Vec::new()),
         player_widget,
+        trailer_popup,
+        trailer_request: Cell::new(0),
+        trailer_retry: RefCell::new(None),
         core: core.clone(),
         session,
         playing: Rc::new(RefCell::new(None)),
@@ -1152,6 +1185,7 @@ pub fn activate(app: &Application) {
     {
         let state = state.clone();
         window.connect_close_request(move |_| {
+            state.trailer_popup.stop();
             state.livetv.stop_preview();
             state.close_player();
             glib::Propagation::Proceed
@@ -1457,6 +1491,40 @@ impl GtkApp {
     ) -> glib::Propagation {
         use crate::gtk_ui::keynav;
         use gtk4::gdk::ModifierType;
+        if self.trailer_popup.is_open() {
+            match key {
+                gtk4::gdk::Key::Escape => {
+                    if self.trailer_popup.is_fullscreen() {
+                        self.trailer_popup.toggle_fullscreen();
+                    } else {
+                        self.close_trailer();
+                    }
+                    return glib::Propagation::Stop;
+                }
+                gtk4::gdk::Key::space | gtk4::gdk::Key::Return | gtk4::gdk::Key::k
+                | gtk4::gdk::Key::K => {
+                    self.trailer_popup.toggle_pause();
+                    return glib::Propagation::Stop;
+                }
+                gtk4::gdk::Key::Left => {
+                    self.trailer_popup.seek_relative(-5.0);
+                    return glib::Propagation::Stop;
+                }
+                gtk4::gdk::Key::Right => {
+                    self.trailer_popup.seek_relative(5.0);
+                    return glib::Propagation::Stop;
+                }
+                gtk4::gdk::Key::m | gtk4::gdk::Key::M => {
+                    self.trailer_popup.toggle_mute();
+                    return glib::Propagation::Stop;
+                }
+                gtk4::gdk::Key::f | gtk4::gdk::Key::F => {
+                    self.trailer_popup.toggle_fullscreen();
+                    return glib::Propagation::Stop;
+                }
+                _ => return glib::Propagation::Proceed,
+            }
+        }
         let root = self.root.visible_child_name();
         if self.pip_window.borrow().is_some()
             && matches!(key, gtk4::gdk::Key::p | gtk4::gdk::Key::P)
@@ -2075,36 +2143,78 @@ impl GtkApp {
         self.details.open(content_type, id);
     }
 
-    fn play_trailer(self: &Rc<Self>, key: String) {
+    fn play_trailer(self: &Rc<Self>, trailer: MetaTrailer, content_title: String) {
+        let request_id = self.trailer_request.get() + 1;
+        self.trailer_request.set(request_id);
+        *self.trailer_retry.borrow_mut() = Some((trailer.clone(), content_title.clone()));
+        let kind = trailer.kind.trim();
+        let header_type = if kind.is_empty() {
+            t("تريلر")
+        } else {
+            kind.to_string()
+        };
+        let display_name = crate::gtk_ui::trailer_popup::trailer_display_name(&trailer);
+        self.trailer_popup
+            .open(&header_type, &display_name, &content_title);
+        let direct = trailer.url.clone();
+        let key = trailer.key.clone();
         let core = self.core.clone();
         let state = self.clone();
         run_blocking(
             "nuvio-trailer",
-            move || core.runtime.block_on(core.youtube.resolve(&key)),
-            move |result| match result {
-                Ok(source) => {
-                    let request = LoadRequest {
-                        url: source.video_url,
-                        headers: Vec::new(),
-                        start_seconds: 0.0,
-                        paused: false,
-                        video: playback::video_config(&state.core, false),
-                        audio_url: source.audio_url,
-                    };
-                    if let Err(error) = state.open_player(request, t("تريلر"), None, None, false)
-                    {
-                        state.alert(
-                            &t("تعذّر تشغيل التريلر"),
-                            &crate::gtk_ui::i18n::localize(&error),
-                        );
-                    }
+            move || -> Result<(String, Option<String>), String> {
+                if let Some(url) = direct.filter(|url| !url.trim().is_empty()) {
+                    return Ok((url, None));
                 }
-                Err(error) => state.alert(
-                    &t("تعذّر تشغيل التريلر"),
-                    &crate::gtk_ui::i18n::localize(&error),
-                ),
+                let source = core.runtime.block_on(core.youtube.resolve(&key))?;
+                Ok((source.video_url, source.audio_url))
+            },
+            move |result| {
+                if state.trailer_request.get() != request_id {
+                    return;
+                }
+                match result {
+                    Ok((video_url, audio_url)) => {
+                        let request = LoadRequest {
+                            url: video_url,
+                            headers: Vec::new(),
+                            start_seconds: 0.0,
+                            paused: false,
+                            video: playback::video_config(&state.core, false),
+                            audio_url,
+                        };
+                        if let Err(error) = state.trailer_popup.play(request) {
+                            state
+                                .trailer_popup
+                                .show_error(&crate::gtk_ui::i18n::localize(&error));
+                        }
+                    }
+                    Err(error) => state
+                        .trailer_popup
+                        .show_error(&crate::gtk_ui::i18n::localize(&error)),
+                }
             },
         );
+    }
+
+    fn retry_trailer(self: &Rc<Self>) {
+        let Some((trailer, content_title)) = self.trailer_retry.borrow().clone() else {
+            return;
+        };
+        self.play_trailer(trailer, content_title);
+    }
+
+    fn on_trailer_closed(&self) {
+        self.trailer_request.set(self.trailer_request.get() + 1);
+        *self.trailer_retry.borrow_mut() = None;
+    }
+
+    fn close_trailer(&self) {
+        if self.trailer_popup.is_open() {
+            self.trailer_popup.close();
+        } else {
+            self.on_trailer_closed();
+        }
     }
 
     fn play_channel(self: &Rc<Self>, channel: Channel) {

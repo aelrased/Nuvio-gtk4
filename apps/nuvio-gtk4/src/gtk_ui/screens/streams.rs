@@ -3,6 +3,7 @@
 use crate::gtk_ui::components;
 use crate::gtk_ui::i18n::t;
 use crate::gtk_ui::util::run_blocking;
+use crate::gtk_ui::xtream;
 use gtk4::prelude::*;
 use gtk4::{
     Align, ApplicationWindow, Box as GtkBox, Button, Label, Orientation, PolicyType,
@@ -19,6 +20,13 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
+
+fn push_alias(out: &mut Vec<String>, value: &str) {
+    let value = value.trim();
+    if !value.is_empty() && !out.iter().any(|existing| existing == value) {
+        out.push(value.to_string());
+    }
+}
 
 pub struct StreamsDialog {
     window: Window,
@@ -224,7 +232,12 @@ impl StreamsDialog {
             .unwrap_or(false);
         let plugins = core.plugins.view(profile);
         let has_plugins = plugins.enabled && plugins.scrapers.iter().any(|scraper| scraper.enabled);
-        if !has_addons && !has_plugins && builtin_query.is_none() {
+        // Saved Xtream portals act as a built-in VOD source in the Sources window, using the
+        // same credentials as Live TV. Usenet stays available too when only it is configured.
+        let portals = xtream::load_portals(&core);
+        let usenet_config = usenet::settings(&core.app_store, profile);
+        let usenet_ready = usenet_config.enabled && !usenet_config.indexers.is_empty();
+        if !has_addons && !has_plugins && builtin_query.is_none() && portals.is_empty() && !usenet_ready {
             self.spinner.stop();
             self.spinner.set_visible(false);
             self.status
@@ -306,6 +319,7 @@ impl StreamsDialog {
                     let tx_builtin = tx.clone();
                     let tx_usenet = tx.clone();
                     let tx_easynews = tx.clone();
+                    let tx_iptv = tx.clone();
                     // Resolved at most once (and concurrently with the addons) from TMDB when the
                     // playback item did not carry the original title.
                     let original_lookup = Arc::new(tokio::sync::OnceCell::<Option<String>>::new());
@@ -401,8 +415,6 @@ impl StreamsDialog {
                     };
                     // Usenet releases from the user's Newznab indexers are searched alongside the
                     // addons, so a movie can be played straight from this same Sources window.
-                    let usenet_config = usenet::settings(&core.app_store, core.active_profile());
-                    let usenet_ready = usenet_config.enabled && !usenet_config.indexers.is_empty();
                     let usenet_group = async {
                         if !usenet_ready {
                             return None;
@@ -631,8 +643,126 @@ impl StreamsDialog {
                         });
                         Some(group)
                     };
-                    let (mut groups, builtin, usenet_result, easynews_result) =
-                        tokio::join!(addons, builtin, usenet_group, easynews_group);
+                    // Saved Xtream portals: search their movie/series catalog with every known
+                    // spelling of the title (localized, original, English/French, Franco) and
+                    // present the matching streams as an ordinary IPTV group in this window.
+                    let iptv_group = async {
+                        if portals.is_empty() {
+                            return None;
+                        }
+                        let original = original_lookup
+                            .get_or_init(|| async {
+                                if let Some(value) = original_title
+                                    .as_deref()
+                                    .map(str::trim)
+                                    .filter(|value| !value.is_empty())
+                                {
+                                    return Some(value.to_string());
+                                }
+                                tokio::time::timeout(
+                                    Duration::from_secs(4),
+                                    nuvio_app::services::tmdb::original_title_for_search(
+                                        &core.client,
+                                        &core.app_store,
+                                        profile,
+                                        &title,
+                                        &content_type,
+                                        year,
+                                    ),
+                                )
+                                .await
+                                .ok()
+                                .flatten()
+                            })
+                            .await
+                            .clone();
+                        let (tmdb_names, el_title, el_original) = tokio::join!(
+                            nuvio_app::services::tmdb::alternative_titles_for_search(
+                                &core.client,
+                                &core.app_store,
+                                profile,
+                                &id,
+                                &content_type,
+                            ),
+                            async {
+                                if title_names::contains_arabic(&title) {
+                                    title_names::elcinema_names(&title).await
+                                } else {
+                                    Vec::new()
+                                }
+                            },
+                            async {
+                                match original.as_deref() {
+                                    Some(value) if title_names::contains_arabic(value) => {
+                                        title_names::elcinema_names(value).await
+                                    }
+                                    _ => Vec::new(),
+                                }
+                            }
+                        );
+                        let mut aliases = Vec::new();
+                        for value in title_names::variants(&title) {
+                            push_alias(&mut aliases, &value);
+                        }
+                        if let Some(original) = &original {
+                            for value in title_names::variants(original) {
+                                push_alias(&mut aliases, &value);
+                            }
+                            for value in title_names::original_title_forms(original) {
+                                push_alias(&mut aliases, &value);
+                            }
+                        }
+                        for value in el_title
+                            .into_iter()
+                            .chain(el_original)
+                            .chain(tmdb_names)
+                        {
+                            push_alias(&mut aliases, &value);
+                        }
+                        let order = addon_count + 3;
+                        let items = match xtream::search_vod(
+                            &core.client,
+                            &portals,
+                            &content_type,
+                            &aliases,
+                            year,
+                            season,
+                            episode,
+                        )
+                        .await
+                        {
+                            Ok(items) => items,
+                            Err(error) => {
+                                let group = streams::StreamGroup {
+                                    addon_name: xtream::VOD_ADDON_NAME.to_string(),
+                                    streams: Vec::new(),
+                                    error: Some(error),
+                                };
+                                let _ = tx_iptv.send(streams::StreamPart {
+                                    request_id: 0,
+                                    order,
+                                    group: group.clone(),
+                                });
+                                return Some(group);
+                            }
+                        };
+                        let group = streams::plugin_group(
+                            &core.streams,
+                            search,
+                            order,
+                            xtream::VOD_ADDON_NAME,
+                            items,
+                            None,
+                        );
+                        let _ = tx_iptv.send(streams::StreamPart {
+                            request_id: 0,
+                            order,
+                            group: group.clone(),
+                        });
+                        Some(group)
+                    };
+                    let (mut groups, builtin, usenet_result, easynews_result, iptv_result) =
+                        tokio::join!(addons, builtin, usenet_group, easynews_group, iptv_group);
                     if let Some(group) = builtin {
                         groups.push(group);
                     }
@@ -640,6 +770,9 @@ impl StreamsDialog {
                         groups.push(group);
                     }
                     if let Some(group) = easynews_result {
+                        groups.push(group);
+                    }
+                    if let Some(group) = iptv_result {
                         groups.push(group);
                     }
                     streams::duplicate_for_providers(&core.streams, &mut groups, &choices);

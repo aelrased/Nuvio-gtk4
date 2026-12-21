@@ -433,10 +433,22 @@ pub fn load_options(request: &LoadRequest) -> String {
     if request.start_seconds > 0.0 {
         options.push(format!("start={:.3}", request.start_seconds));
     }
-    if let Some(audio) = request.audio_url.as_deref().filter(|a| !a.is_empty()) {
-        options.push(format!("audio-files=%{}%{audio}", audio.len()));
-    }
     options.join(",")
+}
+
+/// `mpvPlaybackSource`: separate video + audio (YouTube trailers/streams) are combined in an
+/// mpv EDL source. Passing the audio URL as an `audio-files` loadfile option split URLs at `:`
+/// (the first part `https` was opened as a file), which played the video silently.
+pub fn playback_source(video_url: &str, audio_url: Option<&str>) -> String {
+    let video = video_url.trim();
+    let Some(audio) = audio_url.map(str::trim).filter(|audio| !audio.is_empty()) else {
+        return video.to_string();
+    };
+    if audio == video {
+        return video.to_string();
+    }
+    let entry = |source: &str| format!("!no_clip;%{}%{}", source.len(), source);
+    format!("edl://{};!new_stream;{}", entry(video), entry(audio))
 }
 
 pub fn http_header_lines(headers: &[(String, String)]) -> Vec<String> {
@@ -786,10 +798,11 @@ impl Player {
         let mpv = self.mpv();
         mpv.set_property("pause", if request.paused { "yes" } else { "no" })?;
         let options = load_options(request);
+        let source = playback_source(&request.url, request.audio_url.as_deref());
         if options.is_empty() {
-            mpv.command(&["loadfile", &request.url])
+            mpv.command(&["loadfile", &source])
         } else {
-            mpv.command(&["loadfile", &request.url, "replace", "-1", &options])
+            mpv.command(&["loadfile", &source, "replace", "-1", &options])
         }
     }
 
@@ -1580,6 +1593,31 @@ mod tests {
         assert_eq!(value(&advanced, "sub-codepage"), vec!["cp1256"]);
         assert!(value(&default, "audio-spdif").is_empty());
         assert!(value(&default, "sub-codepage").is_empty());
+    }
+
+    #[test]
+    fn separate_audio_is_combined_as_an_edl_source() {
+        let video = "https://example.test/video?id=1&itag=401";
+        let audio = "https://example.test/audio?id=1&itag=140";
+        let source = playback_source(video, Some(audio));
+        assert_eq!(
+            source,
+            format!(
+                "edl://!no_clip;%{}%{};!new_stream;!no_clip;%{}%{}",
+                video.len(), video, audio.len(), audio
+            )
+        );
+        assert_eq!(playback_source(video, None), video);
+        assert_eq!(playback_source(video, Some(video)), video);
+        let request = LoadRequest {
+            url: video.into(),
+            headers: Vec::new(),
+            start_seconds: 0.0,
+            paused: false,
+            video: VideoConfig::default(),
+            audio_url: Some(audio.into()),
+        };
+        assert!(!load_options(&request).contains("audio-files"));
     }
 
     #[test]

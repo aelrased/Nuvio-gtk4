@@ -3,16 +3,17 @@
 use crate::gtk_ui::components;
 use crate::gtk_ui::i18n::t;
 use crate::gtk_ui::image_loader;
+use crate::gtk_ui::trailer_popup::trailer_display_name;
 use crate::gtk_ui::util::run_blocking;
 use gtk4::prelude::*;
 use gtk4::{
-    Align, Box as GtkBox, Button, ContentFit, DropDown, FlowBox, Label, Orientation, Overlay,
-    Picture, PolicyType, ScrolledWindow, Spinner,
+    Align, Box as GtkBox, Button, ContentFit, DropDown, FlowBox, Label, MenuButton, Orientation,
+    Overlay, Picture, PolicyType, Popover, ScrolledWindow, Spinner,
 };
 use nuvio_app::AppCore;
 use nuvio_app::services::meta::Details;
 use nuvio_core::catalog::MetaPreview;
-use nuvio_core::meta::{MetaDetails, MetaVideo};
+use nuvio_core::meta::{MetaDetails, MetaTrailer, MetaVideo};
 use nuvio_store::library::{LibraryItem, PlaybackItem, WatchedItem, watched_key};
 use nuvio_store::settings::ProfileSettings;
 use std::cell::{Cell, RefCell};
@@ -34,7 +35,7 @@ pub struct DetailsScreen {
     on_back: Rc<dyn Fn()>,
     on_play: Rc<dyn Fn(PlaybackItem)>,
     on_open: Rc<dyn Fn(MetaPreview)>,
-    on_trailer: Rc<dyn Fn(String)>,
+    on_trailer: Rc<dyn Fn(MetaTrailer, String)>,
     on_entity: Rc<dyn Fn(&str, i64, &str)>,
     generation: Rc<Cell<u64>>,
     meta: RefCell<Option<MetaDetails>>,
@@ -48,7 +49,7 @@ impl DetailsScreen {
         on_back: Rc<dyn Fn()>,
         on_play: Rc<dyn Fn(PlaybackItem)>,
         on_open: Rc<dyn Fn(MetaPreview)>,
-        on_trailer: Rc<dyn Fn(String)>,
+        on_trailer: Rc<dyn Fn(MetaTrailer, String)>,
         on_entity: Rc<dyn Fn(&str, i64, &str)>,
     ) -> Rc<Self> {
         let body = GtkBox::new(Orientation::Vertical, 0);
@@ -205,8 +206,8 @@ impl DetailsScreen {
             self.details_section(&meta, payload.parental.as_ref()),
         );
         sections.insert("production".into(), self.production_section(&meta));
-        if let Some(trailer) = &payload.details.trailer {
-            sections.insert("trailers".into(), self.trailer_section(trailer.key.clone()));
+        if !meta.trailers.is_empty() {
+            sections.insert("trailers".into(), self.trailer_section(&meta));
         }
         if meta.content_type != "movie" && !payload.details.seasons.is_empty() {
             sections.insert(
@@ -492,17 +493,142 @@ impl DetailsScreen {
         block
     }
 
-    fn trailer_section(&self, key: String) -> GtkBox {
-        let block = GtkBox::new(Orientation::Vertical, 6);
+    fn trailer_section(self: &Rc<Self>, meta: &MetaDetails) -> GtkBox {
+        let block = GtkBox::new(Orientation::Vertical, 12);
         block.set_direction(crate::gtk_ui::i18n::text_direction());
         block.set_margin_start(32);
         block.set_margin_end(32);
-        let button = Button::with_label(&t("▶ تشغيل التريلر"));
-        button.add_css_class("secondary");
-        button.set_halign(Align::Start);
+        block.set_margin_top(8);
+        block.set_margin_bottom(8);
+
+        let mut grouped: Vec<(String, Vec<MetaTrailer>)> = Vec::new();
+        for trailer in &meta.trailers {
+            let kind = trailer.kind.trim();
+            let category = if kind.is_empty() {
+                t("تريلر")
+            } else {
+                kind.to_string()
+            };
+            if let Some((_, list)) = grouped.iter_mut().find(|(name, _)| *name == category) {
+                list.push(trailer.clone());
+            } else {
+                grouped.push((category, vec![trailer.clone()]));
+            }
+        }
+        if grouped.is_empty() {
+            return block;
+        }
+        let trailer_label = t("تريلر");
+        let initial_category = grouped
+            .iter()
+            .map(|(name, _)| name.clone())
+            .find(|name| {
+                name.eq_ignore_ascii_case(&trailer_label) || name.eq_ignore_ascii_case("Trailer")
+            })
+            .unwrap_or_else(|| grouped[0].0.clone());
+        let grouped = Rc::new(grouped);
+
+        let header = GtkBox::new(Orientation::Horizontal, 12);
+        header.set_direction(crate::gtk_ui::i18n::text_direction());
+        let heading = Label::new(Some(&t("التريلرات")));
+        heading.add_css_class("row-title");
+        let selector = MenuButton::new();
+        selector.add_css_class("trailer-category");
+        selector.set_label(&initial_category);
+        selector.set_halign(Align::Start);
+        selector.set_valign(Align::Center);
+
+        let fallback = meta
+            .background
+            .clone()
+            .or_else(|| meta.poster.clone())
+            .filter(|value| !value.trim().is_empty());
+        let content_title = meta.name.clone();
         let on_trailer = self.on_trailer.clone();
-        button.connect_clicked(move |_| on_trailer(key.clone()));
-        block.append(&button);
+        let strip = GtkBox::new(Orientation::Horizontal, 16);
+        strip.set_direction(crate::gtk_ui::i18n::text_direction());
+        let populate: Rc<dyn Fn(&str)> = {
+            let strip = strip.clone();
+            let grouped = grouped.clone();
+            let on_trailer = on_trailer.clone();
+            let fallback = fallback.clone();
+            let content_title = content_title.clone();
+            Rc::new(move |category: &str| {
+                while let Some(child) = strip.first_child() {
+                    strip.remove(&child);
+                }
+                let list = grouped
+                    .iter()
+                    .find(|(name, _)| name == category)
+                    .map(|(_, list)| list.as_slice())
+                    .unwrap_or(&[]);
+                for trailer in list {
+                    strip.append(&trailer_card(
+                        trailer,
+                        fallback.as_deref(),
+                        on_trailer.clone(),
+                        content_title.clone(),
+                    ));
+                }
+            })
+        };
+        populate(&initial_category);
+
+        let popover = Popover::new();
+        popover.add_css_class("trailer-category-popover");
+        popover.set_has_arrow(false);
+        let menu = GtkBox::new(Orientation::Vertical, 2);
+        menu.add_css_class("trailer-category-menu");
+        menu.set_direction(crate::gtk_ui::i18n::text_direction());
+        let checks: Rc<RefCell<Vec<(String, Label)>>> = Rc::new(RefCell::new(Vec::new()));
+        for (category, list) in grouped.iter() {
+            let item = Button::new();
+            item.add_css_class("trailer-category-item");
+            let row = GtkBox::new(Orientation::Horizontal, 10);
+            row.set_direction(crate::gtk_ui::i18n::text_direction());
+            let label = Label::new(Some(&format!("{category} ({})", list.len())));
+            label.set_hexpand(true);
+            label.set_xalign(crate::gtk_ui::i18n::start_align());
+            label.set_halign(Align::Fill);
+            let check = Label::new(Some("✓"));
+            check.add_css_class("trailer-category-check");
+            check.set_visible(*category == initial_category);
+            row.append(&label);
+            row.append(&check);
+            item.set_child(Some(&row));
+            checks.borrow_mut().push((category.clone(), check));
+            {
+                let selector = selector.clone();
+                let popover = popover.clone();
+                let populate = populate.clone();
+                let checks = checks.clone();
+                let category = category.clone();
+                item.connect_clicked(move |_| {
+                    selector.set_label(&category);
+                    for (name, check) in checks.borrow().iter() {
+                        check.set_visible(name == &category);
+                    }
+                    populate(&category);
+                    popover.popdown();
+                });
+            }
+            menu.append(&item);
+        }
+        popover.set_child(Some(&menu));
+        selector.set_popover(Some(&popover));
+        header.append(&heading);
+        header.append(&selector);
+        block.append(&header);
+
+        let scroll = ScrolledWindow::builder()
+            .hscrollbar_policy(PolicyType::External)
+            .vscrollbar_policy(PolicyType::Never)
+            .propagate_natural_height(true)
+            .child(&strip)
+            .build();
+        scroll.add_css_class("trailer-scroll");
+        components::drag_to_scroll(&scroll, &strip);
+        block.append(&scroll);
         block
     }
 
@@ -669,8 +795,10 @@ impl DetailsScreen {
                 let watch = Button::with_label(&t("▶ تريلر"));
                 watch.add_css_class("secondary");
                 let on_trailer = self.on_trailer.clone();
-                let key = trailer.key.clone();
-                watch.connect_clicked(move |_| on_trailer(key.clone()));
+                let content_title = meta.name.clone();
+                watch.connect_clicked(move |_| {
+                    on_trailer(trailer.clone(), content_title.clone());
+                });
                 actions.append(&watch);
             }
 
@@ -951,6 +1079,79 @@ pub fn episode_item(meta: &MetaDetails, video: &MetaVideo) -> PlaybackItem {
 }
 
 /// One studio/network pill (the web `.company-logo`): the logo on a white plate, or the name.
+fn trailer_card(
+    trailer: &MetaTrailer,
+    fallback: Option<&str>,
+    on_trailer: Rc<dyn Fn(MetaTrailer, String)>,
+    content_title: String,
+) -> Button {
+    let button = Button::new();
+    button.add_css_class("trailer-card-btn");
+    button.set_valign(Align::Start);
+    button.set_halign(Align::Start);
+    let column = GtkBox::new(Orientation::Vertical, 8);
+    column.set_direction(crate::gtk_ui::i18n::text_direction());
+    column.add_css_class("trailer-card");
+    column.set_size_request(crate::gtk_ui::px(270), -1);
+    let art = crate::gtk_ui::artwork::ArtworkWidget::new(
+        crate::gtk_ui::px(270),
+        crate::gtk_ui::px(152),
+        12.0,
+    );
+    let image = if trailer.url.is_some() {
+        trailer
+            .thumbnail
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .or_else(|| fallback.map(str::to_string))
+    } else if trailer.key.trim().is_empty() {
+        fallback.map(str::to_string)
+    } else {
+        let video_id = nuvio_core::youtube::video_id(&trailer.key)
+            .unwrap_or_else(|| trailer.key.trim().to_string());
+        Some(format!("https://img.youtube.com/vi/{video_id}/hqdefault.jpg"))
+    };
+    if let Some(url) = image.filter(|value| !value.trim().is_empty()) {
+        let target = art.downgrade();
+        art.defer_load(move || {
+            let Some(target) = target.upgrade() else {
+                return;
+            };
+            image_loader::load_texture_async(&url, move |texture| {
+                target.set_texture(texture);
+            });
+        });
+    }
+    column.append(&art);
+    let title = Label::new(Some(&trailer_display_name(trailer)));
+    title.add_css_class("trailer-card-title");
+    title.set_direction(crate::gtk_ui::i18n::text_direction());
+    title.set_xalign(crate::gtk_ui::i18n::start_align());
+    title.set_halign(Align::Fill);
+    title.set_wrap(true);
+    title.set_lines(2);
+    title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    title.set_max_width_chars(26);
+    column.append(&title);
+    if let Some(year) = trailer
+        .published_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| value.len() >= 4 && value.as_bytes()[..4].iter().all(u8::is_ascii_digit))
+        .map(|value| &value[..4])
+    {
+        let year_label = Label::new(Some(year));
+        year_label.add_css_class("trailer-card-year");
+        year_label.set_xalign(crate::gtk_ui::i18n::start_align());
+        year_label.set_halign(Align::Fill);
+        column.append(&year_label);
+    }
+    button.set_child(Some(&column));
+    let trailer = trailer.clone();
+    button.connect_clicked(move |_| on_trailer(trailer.clone(), content_title.clone()));
+    button
+}
+
 fn company_logo(
     screen: &DetailsScreen,
     company: &nuvio_core::meta::MetaCompany,

@@ -16,6 +16,7 @@ use nuvio_store::{LegacyStore, default_legacy_data_dir};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaType {
@@ -1136,6 +1137,101 @@ pub async fn original_title_for_search(
     lookup_original_title(client, &access, name, content_type, year).await
 }
 
+/// Other-language titles of one work (TMDB `alternative_titles` + `translations`), e.g. the
+/// English and French names of an Arabic film, for catalog searches that use a different spelling
+/// than the localized title shown in the app. Empty when TMDB is disabled or the id is unknown.
+static ALT_TITLES_CACHE: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+
+fn alt_titles_cache() -> &'static Mutex<HashMap<String, Vec<String>>> {
+    ALT_TITLES_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub async fn alternative_titles_for_search(
+    client: &AddonClient,
+    store: &AppStore,
+    profile: i64,
+    meta_id: &str,
+    content_type: &str,
+) -> Vec<String> {
+    let Some(access) = access(store, profile) else {
+        return Vec::new();
+    };
+    let media = media_of(content_type);
+    let lookup_key = format!(
+        "{}:{}:{}",
+        access.language,
+        media.content_type(),
+        meta_id.trim()
+    );
+    if let Some(hit) = alt_titles_cache()
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&lookup_key).cloned())
+    {
+        return hit;
+    }
+    let Some(id) = tmdb_id(client, &access, media, meta_id).await else {
+        return Vec::new();
+    };
+    let kind = match media {
+        MediaType::Movie => "movie",
+        MediaType::Tv => "tv",
+    };
+    let alt_url = tmdb_url(&access, &format!("{kind}/{id}/alternative_titles"), &[]);
+    let trans_url = tmdb_url(&access, &format!("{kind}/{id}/translations"), &[]);
+    let (alt_payload, trans_payload) = tokio::join!(
+        tokio::time::timeout(Duration::from_secs(6), client.get_text(&alt_url, false)),
+        tokio::time::timeout(Duration::from_secs(6), client.get_text(&trans_url, false)),
+    );
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |value: &str| {
+        let value = value.trim();
+        if !value.is_empty() && !out.iter().any(|existing| existing == value) {
+            out.push(value.to_string());
+        }
+    };
+    if let Ok(Ok(payload)) = alt_payload {
+        if let Ok(body) = serde_json::from_str::<serde_json::Value>(&payload) {
+            for key in ["titles", "results"] {
+                if let Some(rows) = body.get(key).and_then(serde_json::Value::as_array) {
+                    for row in rows {
+                        if let Some(title) = row.get("title").and_then(serde_json::Value::as_str) {
+                            push(title);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Ok(Ok(payload)) = trans_payload {
+        if let Ok(body) = serde_json::from_str::<serde_json::Value>(&payload) {
+            if let Some(rows) = body
+                .get("translations")
+                .and_then(serde_json::Value::as_array)
+            {
+                for row in rows {
+                    let Some(data) = row.get("data") else { continue };
+                    if let Some(title) = data
+                        .get("title")
+                        .or_else(|| data.get("name"))
+                        .and_then(serde_json::Value::as_str)
+                    {
+                        push(title);
+                    }
+                }
+            }
+        }
+    }
+    out.truncate(40);
+    if let Ok(mut cache) = alt_titles_cache().lock() {
+        if cache.len() > 512 {
+            cache.clear();
+        }
+        cache.insert(lookup_key, out.clone());
+    }
+    out
+}
+
 /// `fetchMoreLikeThis`: `/movie|tv/{id}/recommendations`, at most 12 titles, the item's own media
 /// type when the answer carries one.
 pub async fn more_like_this(
@@ -1225,6 +1321,7 @@ struct TitleResponse {
     title: Option<String>,
     name: Option<String>,
     overview: Option<String>,
+    number_of_seasons: Option<i64>,
     poster_path: Option<String>,
     backdrop_path: Option<String>,
     vote_average: Option<f64>,
@@ -1355,6 +1452,7 @@ struct Videos {
 
 #[derive(Debug, Deserialize, Default)]
 struct Video {
+    id: Option<String>,
     key: Option<String>,
     name: Option<String>,
     site: Option<String>,
@@ -1364,6 +1462,7 @@ struct Video {
     official: bool,
     published_at: Option<String>,
     size: Option<i64>,
+    iso_639_1: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -1491,7 +1590,7 @@ fn parse_enrichment(payload: &str, media: MediaType, language: &str) -> Option<E
     enrichment.director = director;
     enrichment.writer = writer;
     enrichment.cast = cast;
-    enrichment.trailers = trailers(body.videos.as_ref());
+    enrichment.trailers = trailers(body.videos.as_ref(), language);
     Some(enrichment)
 }
 
@@ -1646,41 +1745,120 @@ fn is_writing_job(job: &str) -> bool {
     )
 }
 
-fn trailers(videos: Option<&Videos>) -> Vec<MetaTrailer> {
+fn video_to_trailer(
+    video: &Video,
+    season_number: Option<i64>,
+    display_name: Option<String>,
+) -> Option<MetaTrailer> {
+    let key = video.key.as_deref().unwrap_or("").trim().to_string();
+    let name = non_blank(video.name.as_ref()).unwrap_or_else(|| "Trailer".into());
+    let id = non_blank(video.id.as_ref()).unwrap_or_else(|| key.clone());
+    let site = non_blank(video.site.as_ref()).unwrap_or_else(|| "YouTube".into());
+    let kind = non_blank(video.kind.as_ref()).unwrap_or_else(|| "Trailer".into());
+    Some(MetaTrailer {
+        id,
+        key,
+        name,
+        site,
+        size: video.size,
+        kind,
+        official: video.official,
+        published_at: video.published_at.clone(),
+        season_number,
+        display_name: display_name.or_else(|| non_blank(video.name.as_ref())),
+        iso_639_1: non_blank(video.iso_639_1.as_ref()),
+        url: None,
+        thumbnail: None,
+        from_tmdb: true,
+    })
+}
+
+fn language_rank(trailer: &MetaTrailer, preferred: &str) -> u8 {
+    match trailer
+        .iso_639_1
+        .as_deref()
+        .map(|value| value.trim().to_lowercase())
+        .as_deref()
+    {
+        Some(lang) if lang == preferred => 0,
+        Some("en") => 1,
+        _ => 2,
+    }
+}
+
+/// `fetchTrailers`: YouTube videos grouped by category (Trailer first, then categories with an
+/// official video, then the rest), season trailers first and newest per category.
+fn sort_tmdb_trailers(all: Vec<MetaTrailer>, language: &str) -> Vec<MetaTrailer> {
+    let preferred = language
+        .split('-')
+        .next()
+        .unwrap_or("en")
+        .to_lowercase();
     let mut seen = HashSet::new();
-    videos
+    let mut groups: Vec<(String, Vec<MetaTrailer>)> = Vec::new();
+    for trailer in all {
+        if !trailer.site.eq_ignore_ascii_case("YouTube") || trailer.key.trim().is_empty() {
+            continue;
+        }
+        if !seen.insert(trailer.key.clone()) {
+            continue;
+        }
+        let category = if trailer.kind.trim().is_empty() {
+            "Trailer".to_string()
+        } else {
+            trailer.kind.trim().to_string()
+        };
+        if let Some((_, list)) = groups.iter_mut().find(|(name, _)| *name == category) {
+            list.push(trailer);
+        } else {
+            groups.push((category, vec![trailer]));
+        }
+    }
+    for (_, list) in &mut groups {
+        list.sort_by(|a, b| {
+            let season_group = |trailer: &MetaTrailer| if trailer.season_number.is_some() { 0 } else { 1 };
+            season_group(a)
+                .cmp(&season_group(b))
+                .then_with(|| {
+                    b.season_number
+                        .unwrap_or(i64::MIN)
+                        .cmp(&a.season_number.unwrap_or(i64::MIN))
+                })
+                .then_with(|| language_rank(a, &preferred).cmp(&language_rank(b, &preferred)))
+                .then_with(|| b.official.cmp(&a.official))
+                .then_with(|| {
+                    b.published_at
+                        .as_deref()
+                        .unwrap_or("")
+                        .cmp(a.published_at.as_deref().unwrap_or(""))
+                })
+        });
+    }
+    let category_rank = |category: &str, list: &[MetaTrailer]| -> u8 {
+        if category.eq_ignore_ascii_case("Trailer") {
+            0
+        } else if list.iter().any(|trailer| trailer.official) {
+            1
+        } else {
+            2
+        }
+    };
+    groups.sort_by(|(ca, la), (cb, lb)| {
+        category_rank(ca, la)
+            .cmp(&category_rank(cb, lb))
+            .then_with(|| ca.to_lowercase().cmp(&cb.to_lowercase()))
+    });
+    groups.into_iter().flat_map(|(_, list)| list).collect()
+}
+
+fn trailers(videos: Option<&Videos>, language: &str) -> Vec<MetaTrailer> {
+    let all = videos
         .map(|v| v.results.as_slice())
         .unwrap_or(&[])
         .iter()
-        .filter(|v| {
-            v.site
-                .as_deref()
-                .is_some_and(|s| s.eq_ignore_ascii_case("youtube"))
-        })
-        .filter(|v| {
-            v.kind
-                .as_deref()
-                .is_some_and(|k| matches!(k.to_lowercase().as_str(), "trailer" | "teaser"))
-        })
-        .filter_map(|v| {
-            let key = non_blank(v.key.as_ref())?;
-            if !seen.insert(key.clone()) {
-                return None;
-            }
-            Some(MetaTrailer {
-                id: key.clone(),
-                key,
-                name: non_blank(v.name.as_ref()).unwrap_or_else(|| "Trailer".into()),
-                site: "YouTube".into(),
-                size: v.size,
-                kind: v.kind.clone().unwrap_or_else(|| "Trailer".into()),
-                official: v.official,
-                published_at: non_blank(v.published_at.as_ref()),
-                season_number: None,
-            })
-        })
-        .take(12)
-        .collect()
+        .filter_map(|video| video_to_trailer(video, None, None))
+        .collect();
+    sort_tmdb_trailers(all, language)
 }
 
 /// `applyEnrichment`: only the switched modules, overwriting with TMDB when it has the value (the
@@ -1747,7 +1925,15 @@ fn apply_enrichment(meta: &mut MetaDetails, enrichment: &Enrichment, settings: &
         }
     }
     if settings.use_trailers && !enrichment.trailers.is_empty() {
-        meta.trailers = enrichment.trailers.clone();
+        // `enrichment.trailers + updated.trailers`, distinct by key (TMDB wins a duplicate).
+        let mut merged = enrichment.trailers.clone();
+        let mut seen: HashSet<String> = merged.iter().map(|trailer| trailer.key.clone()).collect();
+        for trailer in &meta.trailers {
+            if seen.insert(trailer.key.clone()) {
+                merged.push(trailer.clone());
+            }
+        }
+        meta.trailers = merged;
     }
     if settings.use_productions {
         meta.companies = enrichment.companies.clone();
@@ -1821,7 +2007,16 @@ pub async fn enrich(
         .into_iter()
         .collect();
     let Some(enrichment) =
-        fetch_enrichment_for(client, access, media, id, settings.use_episodes, &seasons).await
+        fetch_enrichment_for(
+            client,
+            access,
+            media,
+            id,
+            settings.use_episodes,
+            settings.use_trailers,
+            &seasons,
+        )
+        .await
     else {
         return;
     };
@@ -1844,10 +2039,11 @@ async fn fetch_enrichment_for(
     media: MediaType,
     tmdb_id: i64,
     episodes_enabled: bool,
+    trailers_enabled: bool,
     seasons: &[i64],
 ) -> Option<Arc<Enrichment>> {
     let key = format!(
-        "{}:{}:{tmdb_id}:{episodes_enabled}:{seasons:?}",
+        "{}:{}:{tmdb_id}:{episodes_enabled}:{trailers_enabled}:{seasons:?}",
         access.language,
         media.content_type()
     );
@@ -1890,6 +2086,51 @@ async fn fetch_enrichment_for(
         .await
         .ok()?;
     let mut enrichment = parse_enrichment(&payload, media, &access.language)?;
+
+    if trailers_enabled && media == MediaType::Tv {
+        let season_count = serde_json::from_str::<TitleResponse>(&payload)
+            .ok()
+            .and_then(|body| body.number_of_seasons)
+            .unwrap_or(0)
+            .max(0);
+        if season_count > 0 {
+            let requests: Vec<(i64, String)> = (1..=season_count)
+                .map(|season| {
+                    let query = vec![("language".to_string(), access.language.clone())];
+                    (
+                        season,
+                        tmdb_url(
+                            access,
+                            &format!("tv/{tmdb_id}/season/{season}/videos"),
+                            &query,
+                        ),
+                    )
+                })
+                .collect();
+            let payloads = futures_util::future::join_all(requests.into_iter().map(
+                |(season, url)| {
+                    let client = client.clone();
+                    async move { (season, client.get_text(&url, false).await.ok()) }
+                },
+            ))
+            .await;
+            let mut all = enrichment.trailers.clone();
+            for (season, payload) in payloads {
+                let Some(payload) = payload else {
+                    continue;
+                };
+                let Ok(videos) = serde_json::from_str::<Videos>(&payload) else {
+                    continue;
+                };
+                for video in &videos.results {
+                    if let Some(trailer) = video_to_trailer(video, Some(season), None) {
+                        all.push(trailer);
+                    }
+                }
+            }
+            enrichment.trailers = sort_tmdb_trailers(all, &access.language);
+        }
+    }
 
     if episodes_enabled && media == MediaType::Tv {
         for season in seasons {
@@ -2649,5 +2890,144 @@ mod tests {
             assert!(supported(kind), "{kind}");
         }
         assert!(!supported("TRAKT"));
+    }
+
+    #[test]
+    fn tmdb_trailers_keep_every_youtube_category_and_sort_like_the_original() {
+        let payload = r#"{
+            "videos":{"results":[
+                {"id":"t-old","key":"trailer0001","name":"Old Trailer","site":"YouTube","type":"Trailer","official":true,"published_at":"2020-01-01","iso_639_1":"en"},
+                {"id":"t-new","key":"trailer0002","name":"New Trailer","site":"YouTube","type":"Trailer","official":false,"published_at":"2025-01-01","iso_639_1":"ar"},
+                {"id":"t-dup","key":"trailer0001","name":"Duplicate","site":"YouTube","type":"Teaser","official":true},
+                {"id":"bts","key":"feature0001","name":"Making Of","site":"YouTube","type":"Behind the Scenes","official":false,"published_at":"2021-01-01"},
+                {"id":"teaser","key":"teaser00001","name":"Teaser","site":"YouTube","type":"Teaser","official":true,"published_at":"2024-01-01"},
+                {"id":"vimeo","key":"vimeo000001","name":"Vimeo","site":"Vimeo","type":"Trailer"}
+            ]}}"#;
+        let enrichment = parse_enrichment(payload, MediaType::Movie, "ar-SA").unwrap();
+        let kinds: Vec<&str> = enrichment.trailers.iter().map(|t| t.kind.as_str()).collect();
+        assert_eq!(kinds, ["Trailer", "Trailer", "Teaser", "Behind the Scenes"]);
+        let trailers: Vec<&str> = enrichment.trailers.iter().map(|t| t.key.as_str()).collect();
+        // Arabic first inside the category, then English; official before unofficial.
+        assert_eq!(trailers, ["trailer0002", "trailer0001", "teaser00001", "feature0001"]);
+        assert!(enrichment.trailers.iter().all(|t| t.from_tmdb));
+        assert_eq!(enrichment.trailers[0].display_name.as_deref(), Some("New Trailer"));
+        assert_eq!(enrichment.trailers[0].iso_639_1.as_deref(), Some("ar"));
+    }
+
+    #[test]
+    fn tmdb_trailer_seasons_come_before_specials_in_their_category() {
+        let mut all = vec![
+            MetaTrailer {
+                id: "special".into(),
+                key: "special0001".into(),
+                name: "Special".into(),
+                site: "YouTube".into(),
+                size: None,
+                kind: "Trailer".into(),
+                official: true,
+                published_at: Some("2030-01-01".into()),
+                season_number: None,
+                display_name: Some("Special".into()),
+                iso_639_1: Some("en".into()),
+                url: None,
+                thumbnail: None,
+                from_tmdb: true,
+            },
+            MetaTrailer {
+                id: "season1".into(),
+                key: "season00001".into(),
+                name: "Season 1".into(),
+                site: "YouTube".into(),
+                size: None,
+                kind: "Trailer".into(),
+                official: false,
+                published_at: Some("2020-01-01".into()),
+                season_number: Some(1),
+                display_name: None,
+                iso_639_1: Some("en".into()),
+                url: None,
+                thumbnail: None,
+                from_tmdb: true,
+            },
+        ];
+        // Newest season first even when an older special was published later.
+        all.push(MetaTrailer {
+            id: "season2".into(),
+            key: "season00002".into(),
+            name: "Season 2".into(),
+            site: "YouTube".into(),
+            size: None,
+            kind: "Trailer".into(),
+            official: false,
+            published_at: Some("2021-01-01".into()),
+            season_number: Some(2),
+            display_name: None,
+            iso_639_1: Some("en".into()),
+            url: None,
+            thumbnail: None,
+            from_tmdb: true,
+        });
+        let sorted = sort_tmdb_trailers(all, "en-US");
+        let keys: Vec<&str> = sorted.iter().map(|t| t.key.as_str()).collect();
+        assert_eq!(keys, ["season00002", "season00001", "special0001"]);
+    }
+
+    #[test]
+    fn apply_enrichment_merges_addon_and_tmdb_trailers_by_key() {
+        let mut base = meta();
+        base.trailers = vec![
+            MetaTrailer {
+                id: "yt".into(),
+                key: "aaaaaaaaaaa".into(),
+                name: "Addon".into(),
+                site: "YouTube".into(),
+                size: None,
+                kind: "Trailer".into(),
+                official: false,
+                published_at: None,
+                season_number: None,
+                display_name: None,
+                iso_639_1: None,
+                url: None,
+                thumbnail: None,
+                from_tmdb: false,
+            },
+            MetaTrailer {
+                id: "https://cdn.example/trailer.mp4".into(),
+                key: "https://cdn.example/trailer.mp4".into(),
+                name: "Direct".into(),
+                site: "Direct".into(),
+                size: None,
+                kind: "Trailer".into(),
+                official: false,
+                published_at: None,
+                season_number: None,
+                display_name: None,
+                iso_639_1: None,
+                url: Some("https://cdn.example/trailer.mp4".into()),
+                thumbnail: None,
+                from_tmdb: false,
+            },
+        ];
+        let mut enrichment = parse_enrichment(MOVIE_ENRICHMENT, MediaType::Movie, "en-US").unwrap();
+        enrichment.trailers.push(MetaTrailer {
+            id: "tmdb-dup".into(),
+            key: "aaaaaaaaaaa".into(),
+            name: "TMDB copy".into(),
+            site: "YouTube".into(),
+            size: None,
+            kind: "Teaser".into(),
+            official: false,
+            published_at: None,
+            season_number: None,
+            display_name: None,
+            iso_639_1: None,
+            url: None,
+            thumbnail: None,
+            from_tmdb: true,
+        });
+        apply_enrichment(&mut base, &enrichment, &Settings::default());
+        let ids: Vec<&str> = base.trailers.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["abc", "tmdb-dup", "https://cdn.example/trailer.mp4"]);
     }
 }

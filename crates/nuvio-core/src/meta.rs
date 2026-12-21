@@ -36,7 +36,8 @@ pub struct MetaVideo {
     pub overview: Option<String>,
 }
 
-/// `MetaTrailer`: `key` is a YouTube video id (or URL) when `site` is YouTube.
+/// `MetaTrailer`: `key` is a YouTube video id (or URL) when `site` is YouTube, or the direct
+/// playable URL when `url` is set.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MetaTrailer {
@@ -50,6 +51,11 @@ pub struct MetaTrailer {
     pub official: bool,
     pub published_at: Option<String>,
     pub season_number: Option<i64>,
+    pub display_name: Option<String>,
+    pub iso_639_1: Option<String>,
+    pub url: Option<String>,
+    pub thumbnail: Option<String>,
+    pub from_tmdb: bool,
 }
 
 impl MetaTrailer {
@@ -79,21 +85,27 @@ impl MetaTrailer {
     }
 }
 
-/// `selectHeroTrailer`: the YouTube trailer the details page offers.
+/// `selectHeroTrailer`: the trailer the details page offers (direct URL or YouTube).
 pub fn select_trailer(trailers: &[MetaTrailer]) -> Option<&MetaTrailer> {
     let mut seen = std::collections::HashSet::new();
     trailers
         .iter()
-        .filter(|t| !t.key.is_empty() && t.site.eq_ignore_ascii_case("YouTube"))
+        .filter(|t| {
+            t.url.is_some() || (!t.key.is_empty() && t.site.eq_ignore_ascii_case("YouTube"))
+        })
         .filter(|t| seen.insert(t.key.clone()))
         .max_by(|a, b| {
             (
+                a.from_tmdb,
+                a.url.is_some(),
                 a.priority(),
                 a.published_at.as_deref().unwrap_or(""),
                 a.size.unwrap_or(0),
                 &a.name,
             )
                 .cmp(&(
+                    b.from_tmdb,
+                    b.url.is_some(),
                     b.priority(),
                     b.published_at.as_deref().unwrap_or(""),
                     b.size.unwrap_or(0),
@@ -102,30 +114,155 @@ pub fn select_trailer(trailers: &[MetaTrailer]) -> Option<&MetaTrailer> {
         })
 }
 
+fn http_url(value: Option<String>) -> Option<String> {
+    let value = value?.trim().to_string();
+    let lower = value.to_ascii_lowercase();
+    (lower.starts_with("http://") || lower.starts_with("https://")).then_some(value)
+}
+
+fn stream_name(obj: &Map<String, Value>) -> Option<String> {
+    ["title", "name", "description"].into_iter().find_map(|field| {
+        optional_string(obj, field)
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    })
+}
+
+/// `MetaDetailsParser.trailers`: the legacy `trailers` array (YouTube keys, direct URL trailers),
+/// then `trailerStreams`, deduplicated and with direct URLs first.
 fn trailers(meta: &Map<String, Value>) -> Vec<MetaTrailer> {
     let non_blank = |v: Option<String>| v.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
-    array(meta, "trailers")
+    let mut stream_names: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    for stream in array(meta, "trailerStreams")
         .iter()
         .filter_map(Value::as_object)
-        .filter_map(|t| {
-            let s = |n: &str| non_blank(optional_string(t, n));
-            let key = s("key")
-                .or_else(|| s("source"))
-                .or_else(|| s("ytId"))
-                .or_else(|| s("ytid"))?;
-            Some(MetaTrailer {
+    {
+        let Some(yt_id) = non_blank(optional_string(stream, "ytId")) else {
+            continue;
+        };
+        if let Some(name) = stream_name(stream) {
+            stream_names.insert(yt_id, name);
+        }
+    }
+
+    let mut legacy = Vec::new();
+    for t in array(meta, "trailers")
+        .iter()
+        .filter_map(Value::as_object)
+    {
+        let s = |n: &str| non_blank(optional_string(t, n));
+        if let Some(key) = s("key")
+            .or_else(|| s("source"))
+            .or_else(|| s("ytId"))
+            .or_else(|| s("ytid"))
+        {
+            legacy.push(MetaTrailer {
                 id: s("id").unwrap_or_else(|| key.clone()),
-                name: s("name").unwrap_or_else(|| "Trailer".into()),
+                name: s("name")
+                    .or_else(|| stream_names.get(&key).cloned())
+                    .unwrap_or_else(|| "Trailer".into()),
                 site: s("site").unwrap_or_else(|| "YouTube".into()),
                 size: int_like(t, "size"),
                 kind: s("type").unwrap_or_else(|| "Trailer".into()),
                 official: t.get("official").and_then(Value::as_bool) == Some(true),
                 published_at: s("published_at").or_else(|| s("publishedAt")),
-                season_number: int_like(t, "seasonNumber").or_else(|| int_like(t, "season_number")),
+                season_number: int_like(t, "seasonNumber")
+                    .or_else(|| int_like(t, "season_number")),
+                display_name: s("displayName"),
+                iso_639_1: None,
+                url: None,
+                thumbnail: None,
+                from_tmdb: false,
                 key,
-            })
-        })
-        .collect()
+            });
+        } else if let Some(url) = http_url(optional_string(t, "url")) {
+            let name = stream_name(t).unwrap_or_else(|| "Trailer".into());
+            legacy.push(MetaTrailer {
+                id: url.clone(),
+                key: url.clone(),
+                name,
+                site: "Direct".into(),
+                size: None,
+                kind: s("type").unwrap_or_else(|| "Trailer".into()),
+                official: false,
+                published_at: None,
+                season_number: None,
+                display_name: None,
+                iso_639_1: None,
+                url: Some(url),
+                thumbnail: s("thumbnail"),
+                from_tmdb: false,
+            });
+        }
+    }
+
+    let mut seen_youtube: std::collections::HashSet<String> = legacy
+        .iter()
+        .filter(|trailer| trailer.url.is_none())
+        .map(|trailer| trailer.key.clone())
+        .collect();
+    let mut seen_urls: std::collections::HashSet<String> = legacy
+        .iter()
+        .filter_map(|trailer| trailer.url.clone())
+        .collect();
+    let mut from_streams = Vec::new();
+    for stream in array(meta, "trailerStreams")
+        .iter()
+        .filter_map(Value::as_object)
+    {
+        let name = stream_name(stream);
+        let thumbnail = non_blank(optional_string(stream, "thumbnail"));
+        if let Some(yt_id) = non_blank(optional_string(stream, "ytId")) {
+            if !seen_youtube.insert(yt_id.clone()) {
+                continue;
+            }
+            from_streams.push(MetaTrailer {
+                id: yt_id.clone(),
+                key: yt_id,
+                name: name.unwrap_or_else(|| "Trailer".into()),
+                site: "YouTube".into(),
+                size: None,
+                kind: "Trailer".into(),
+                official: false,
+                published_at: None,
+                season_number: None,
+                display_name: None,
+                iso_639_1: None,
+                url: None,
+                thumbnail,
+                from_tmdb: false,
+            });
+            continue;
+        }
+        let Some(url) = http_url(optional_string(stream, "url")) else {
+            continue;
+        };
+        if !seen_urls.insert(url.clone()) {
+            continue;
+        }
+        from_streams.push(MetaTrailer {
+            id: url.clone(),
+            key: url.clone(),
+            name: name.unwrap_or_else(|| "Trailer".into()),
+            site: "Direct".into(),
+            size: None,
+            kind: "Trailer".into(),
+            official: false,
+            published_at: None,
+            season_number: None,
+            display_name: None,
+            iso_639_1: None,
+            url: Some(url),
+            thumbnail,
+            from_tmdb: false,
+        });
+    }
+
+    let mut result = legacy;
+    result.extend(from_streams);
+    result.sort_by(|a, b| b.url.is_some().cmp(&a.url.is_some()));
+    result
 }
 
 impl MetaDetails {
@@ -416,6 +553,99 @@ mod tests {
             "https://www.youtube.com/watch?v=bbbbbbbbbbb"
         );
         assert!(select_trailer(&m.trailers[2..3]).is_none(), "not YouTube");
+    }
+
+    fn trailer(id: &str, site: &str) -> MetaTrailer {
+        MetaTrailer {
+            id: id.into(),
+            key: id.into(),
+            name: id.into(),
+            site: site.into(),
+            size: None,
+            kind: "Trailer".into(),
+            official: false,
+            published_at: None,
+            season_number: None,
+            display_name: None,
+            iso_639_1: None,
+            url: None,
+            thumbnail: None,
+            from_tmdb: false,
+        }
+    }
+
+    #[test]
+    fn hero_trailer_selection_matches_the_original_priorities() {
+        let mut teaser = trailer("teaser", "YouTube");
+        teaser.kind = "Teaser".into();
+        teaser.official = true;
+        teaser.published_at = Some("2026-02-01".into());
+        let mut season = trailer("season", "YouTube");
+        season.season_number = Some(2);
+        season.official = true;
+        season.published_at = Some("2026-03-01".into());
+        let mut official = trailer("official", "YouTube");
+        official.official = true;
+        official.published_at = Some("2026-01-01".into());
+        assert_eq!(
+            select_trailer(&[teaser.clone(), season.clone(), official.clone()])
+                .unwrap()
+                .id,
+            "official"
+        );
+
+        let mut addon = trailer("addon", "YouTube");
+        addon.official = false;
+        let mut clip = trailer("clip", "YouTube");
+        clip.kind = "Clip".into();
+        clip.published_at = Some("2026-02-01".into());
+        assert_eq!(
+            select_trailer(&[clip.clone(), addon.clone()]).unwrap().id,
+            "addon"
+        );
+
+        let mut direct = trailer("https://cdn.example/trailer.mp4", "Direct");
+        direct.url = Some(direct.key.clone());
+        assert_eq!(
+            select_trailer(&[official.clone(), direct.clone()]).unwrap().id,
+            direct.id
+        );
+
+        let mut tmdb = trailer("tmdb", "YouTube");
+        tmdb.kind = "Teaser".into();
+        tmdb.from_tmdb = true;
+        assert_eq!(select_trailer(&[direct, tmdb]).unwrap().id, "tmdb");
+        assert!(select_trailer(&[trailer("vimeo", "Vimeo")]).is_none());
+        assert!(select_trailer(&[]).is_none());
+    }
+
+    #[test]
+    fn parses_trailer_streams_and_direct_urls_like_the_original() {
+        let m = parse_meta(
+            r#"{"meta":{"id":"tt1","type":"movie","name":"X",
+                "trailerStreams":[
+                    {"ytId":"streamyt001","title":"Stream trailer","thumbnail":"thumb.jpg"},
+                    {"url":"https://cdn.example/a.mp4","name":"Direct A","thumbnail":"a.jpg"}
+                ],
+                "trailers":[
+                    {"url":"https://cdn.example/b.mp4","type":"Teaser","title":"Direct B"},
+                    {"key":"streamyt001","type":"Clip"},
+                    {"key":"other000001","name":"Legacy from stream","displayName":"Shown"}
+                ]}}"#,
+        )
+        .unwrap();
+        assert_eq!(m.trailers.len(), 4);
+        assert_eq!(m.trailers[0].url.as_deref(), Some("https://cdn.example/b.mp4"));
+        assert_eq!(m.trailers[0].kind, "Teaser");
+        assert_eq!(m.trailers[0].name, "Direct B");
+        assert_eq!(m.trailers[1].url.as_deref(), Some("https://cdn.example/a.mp4"));
+        assert_eq!(m.trailers[1].site, "Direct");
+        assert_eq!(m.trailers[1].thumbnail.as_deref(), Some("a.jpg"));
+        assert_eq!(m.trailers[2].key, "streamyt001");
+        assert_eq!(m.trailers[2].kind, "Clip");
+        assert_eq!(m.trailers[2].name, "Stream trailer");
+        assert_eq!(m.trailers[3].key, "other000001");
+        assert_eq!(m.trailers[3].display_name.as_deref(), Some("Shown"));
     }
 
     #[test]

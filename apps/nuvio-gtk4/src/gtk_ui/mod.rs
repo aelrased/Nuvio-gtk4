@@ -10,6 +10,7 @@ pub mod player_menus;
 pub mod preview_player;
 pub mod screens;
 pub mod sidebar;
+pub mod trailer_popup;
 pub mod util;
 pub mod xtream;
 

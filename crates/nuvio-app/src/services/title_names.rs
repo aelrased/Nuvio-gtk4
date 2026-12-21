@@ -677,7 +677,7 @@ pub fn parse_release_timing(text: &str) -> ReleaseTiming {
     static SEASON_RE: OnceLock<Regex> = OnceLock::new();
     static YEAR_RE: OnceLock<Regex> = OnceLock::new();
     let episode_re = EPISODE_RE.get_or_init(|| {
-        Regex::new(r"(?i)[Ss](\d{1,2})[._-]?[Ee](\d{1,3})").expect("episode regex")
+        Regex::new(r"(?i)[Ss](\d{1,2})[\s._-]*[Ee](\d{1,3})").expect("episode regex")
     });
     let season_re = SEASON_RE.get_or_init(|| {
         Regex::new(r"(?i)(?:^|[^A-Za-z0-9])[Ss](\d{1,2})(?:[^Ee0-9]|$)").expect("season regex")
@@ -703,6 +703,490 @@ pub fn parse_release_timing(text: &str) -> ReleaseTiming {
         .and_then(|captures| captures.get(1))
         .and_then(|value| value.as_str().parse().ok());
     timing
+}
+
+/// Normalized word tokens of an IPTV / portal catalog title. Wrappers and language/quality
+/// markers (`فيلم`, `مسلسل`, `مدبلج`, `Movie`, `French`, `1080p`…) are dropped, Arabic definite
+/// articles (`ال…`) and Arabic-Indic digits are normalized so a catalog name can match every
+/// spelling of the work.
+fn catalog_tokens(value: &str) -> Vec<String> {
+    fn noise(token: &str) -> bool {
+        matches!(
+            token,
+            "movie"
+                | "movies"
+                | "film"
+                | "films"
+                | "series"
+                | "serie"
+                | "tv"
+                | "show"
+                | "shows"
+                | "iptv"
+                | "vod"
+                | "dubbed"
+                | "dub"
+                | "dubbing"
+                | "subbed"
+                | "sub"
+                | "subs"
+                | "subtitled"
+                | "subtitles"
+                | "translated"
+                | "arabic"
+                | "french"
+                | "english"
+                | "turkish"
+                | "korean"
+                | "hindi"
+                | "indian"
+                | "egyptian"
+                | "lebanese"
+                | "syrian"
+                | "gulf"
+                | "hd"
+                | "fhd"
+                | "uhd"
+                | "sd"
+                | "4k"
+                | "1080p"
+                | "720p"
+                | "480p"
+                | "2160p"
+                | "1080"
+                | "720"
+                | "480"
+                | "2160"
+                | "bluray"
+                | "blu"
+                | "ray"
+                | "web"
+                | "webdl"
+                | "webrip"
+                | "dl"
+                | "x264"
+                | "x265"
+                | "h264"
+                | "h265"
+                | "hevc"
+                | "avc"
+                | "xvid"
+                | "divx"
+                | "aac"
+                | "ac3"
+                | "eac3"
+                | "ddp"
+                | "dts"
+                | "atmos"
+                | "hdr"
+                | "hdr10"
+                | "remux"
+                | "vostfr"
+                | "truefrench"
+                | "vf"
+                | "vff"
+                | "vfi"
+                | "hdcam"
+                | "hdts"
+                | "cam"
+                | "ts"
+                | "tc"
+                | "dvdscr"
+                | "screener"
+                | "multi"
+                | "dual"
+                | "audio"
+                | "sub"
+                | "dublado"
+                | "legendado"
+                | "castellano"
+                | "latino"
+                | "spanish"
+                | "italian"
+                | "german"
+                | "deutsch"
+                | "portuguese"
+                | "portugues"
+                | "tamil"
+                | "telugu"
+                | "nigerian"
+                | "فيلم"
+                | "افلام"
+                | "مسلسل"
+                | "مسلسلات"
+                | "مسرحيه"
+                | "برنامج"
+                | "حلقه"
+                | "وثائقي"
+                | "مدبلج"
+                | "مدبلجه"
+                | "دبلجه"
+                | "دبلاج"
+                | "مترجم"
+                | "مترجمه"
+                | "ترجمه"
+                | "عربي"
+                | "عربيه"
+                | "فرنسي"
+                | "فرنسيه"
+                | "انجليزي"
+                | "انجليزيه"
+                | "تركي"
+                | "تركيه"
+                | "بالعربيه"
+                | "بالفرنسيه"
+                | "بالانجليزيه"
+        )
+    }
+
+    fn normalize_digits(raw: &str) -> String {
+        raw.chars()
+            .map(|c| match c {
+                '\u{0660}'..='\u{0669}' => {
+                    char::from_u32('0' as u32 + (c as u32 - '\u{0660}' as u32)).unwrap_or(c)
+                }
+                '\u{06F0}'..='\u{06F9}' => {
+                    char::from_u32('0' as u32 + (c as u32 - '\u{06F0}' as u32)).unwrap_or(c)
+                }
+                _ => c,
+            })
+            .collect()
+    }
+
+    fn clean_token(raw: &str) -> Option<String> {
+        let token = normalize_digits(raw);
+        if token.is_empty() || noise(&token) {
+            return None;
+        }
+        // Arabic definite article attached to the word (`الفيل` → `فيل`).
+        let token = if token.chars().count() > 2
+            && token.starts_with("ال")
+            && token.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+        {
+            token.strip_prefix("ال").unwrap_or(&token).to_string()
+        } else {
+            token
+        };
+        (!token.is_empty() && !noise(&token)).then_some(token)
+    }
+
+    fn push_split(raw: &str, out: &mut Vec<String>) {
+        let token = normalize_digits(raw);
+        if token.is_empty() || noise(&token) {
+            return;
+        }
+        // Split a joined word+number (`ElFeelElAzraq2`, `الفيل2`) so sequels keep their digit.
+        if token.chars().all(|c| c.is_ascii_digit()) {
+            if let Some(cleaned) = clean_token(&token) {
+                out.push(cleaned);
+            }
+            return;
+        }
+        let mut part = String::new();
+        let mut part_is_digits = false;
+        for c in token.chars() {
+            let is_digit = c.is_ascii_digit();
+            if !part.is_empty() && is_digit != part_is_digits {
+                if let Some(cleaned) = clean_token(&part) {
+                    out.push(cleaned);
+                }
+                part.clear();
+            }
+            part_is_digits = is_digit;
+            part.push(c);
+        }
+        if !part.is_empty() {
+            if let Some(cleaned) = clean_token(&part) {
+                out.push(cleaned);
+            }
+        }
+    }
+
+    let normalized = latin_folded(&arabic_normalized(value)).to_lowercase();
+    let mut out = Vec::new();
+    for raw in normalized.split(|c: char| !c.is_alphanumeric()) {
+        if !raw.is_empty() {
+            push_split(raw, &mut out);
+        }
+    }
+    out
+}
+
+fn strip_articles(tokens: &[String]) -> Vec<String> {
+    tokens
+        .iter()
+        .filter(|token| {
+            !matches!(
+                token.as_str(),
+                "the" | "a" | "an" | "le" | "la" | "les" | "un" | "une" | "des" | "du" | "de"
+                    | "el" | "al" | "l" | "d" | "qu"
+            )
+        })
+        .cloned()
+        .collect()
+}
+
+/// Removes portal language tags written as `AR|`, `EN|`, `FR|`, `EXYU|` (anywhere in the name).
+fn strip_catalog_language_tags(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = String::with_capacity(value.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '|' {
+            let mut j = i;
+            while j > 0 && chars[j - 1].is_ascii_alphabetic() {
+                j -= 1;
+            }
+            let len = i - j;
+            let before_ok = j == 0 || !chars[j - 1].is_alphanumeric();
+            let after_ok = i + 1 >= chars.len() || chars[i + 1].is_whitespace();
+            let run: String = chars[j..i].iter().collect();
+            let looks_code = (run.chars().all(|c| c.is_ascii_uppercase()) && (2..=5).contains(&len))
+                || len <= 3;
+            if len >= 2 && before_ok && after_ok && looks_code {
+                for _ in 0..len {
+                    out.pop();
+                }
+                i += 1;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn strip_catalog_brackets(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut depth = 0u32;
+    for c in value.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn strip_catalog_marked_year(value: &str) -> (&str, Option<i32>) {
+    let t = value.trim_end();
+    if t.ends_with(')') {
+        if let Some(open) = t.rfind('(') {
+            let inner = t[open + 1..t.len() - 1].trim();
+            if inner.len() == 4 && inner.chars().all(|c| c.is_ascii_digit()) {
+                if let Ok(year) = inner.parse::<i32>() {
+                    if (1900..=2099).contains(&year) {
+                        return (t[..open].trim_end(), Some(year));
+                    }
+                }
+            }
+        }
+    }
+    if t.len() >= 4 && t.is_char_boundary(t.len() - 4) {
+        let digits = &t[t.len() - 4..];
+        if digits.len() == 4 && digits.chars().all(|c| c.is_ascii_digit()) {
+            if let Ok(year) = digits.parse::<i32>() {
+                if (1900..=2099).contains(&year) {
+                    let before = t[..t.len() - 4].trim_end();
+                    if let Some(stripped) = before
+                        .strip_suffix('-')
+                        .or_else(|| before.strip_suffix('–'))
+                        .or_else(|| before.strip_suffix('—'))
+                    {
+                        return (stripped.trim_end(), Some(year));
+                    }
+                }
+            }
+        }
+    }
+    (t, None)
+}
+
+fn clean_catalog_candidate(value: &str) -> (String, Option<i32>) {
+    let tagged = strip_catalog_language_tags(value);
+    let without_brackets = strip_catalog_brackets(&tagged);
+    let (text, year) = strip_catalog_marked_year(&without_brackets);
+    (text.trim().to_string(), year)
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct CatalogForm {
+    tokens: Vec<String>,
+    concat: String,
+    digits: Vec<String>,
+    text_count: usize,
+    skeleton: Vec<String>,
+    skeleton_concat: String,
+}
+
+fn catalog_form(tokens: Vec<String>) -> CatalogForm {
+    let concat = tokens.concat();
+    let digits = tokens
+        .iter()
+        .filter(|token| token.chars().all(|c| c.is_ascii_digit()))
+        .cloned()
+        .collect();
+    let text_tokens: Vec<String> = tokens
+        .iter()
+        .filter(|token| !token.chars().all(|c| c.is_ascii_digit()))
+        .cloned()
+        .collect();
+    let text_count = text_tokens.len();
+    let skeleton = skeleton_tokens(&text_tokens.join(" "));
+    let skeleton_concat = skeleton.concat();
+    CatalogForm {
+        tokens,
+        concat,
+        digits,
+        text_count,
+        skeleton,
+        skeleton_concat,
+    }
+}
+
+/// Precomputed spellings of one wanted work, reused across every catalog entry of a portal.
+#[derive(Clone)]
+pub struct CatalogMatcher {
+    aliases: Vec<CatalogForm>,
+    year: Option<i32>,
+}
+
+impl CatalogMatcher {
+    pub fn new(aliases: &[String], year: Option<i32>) -> Self {
+        let mut forms: Vec<CatalogForm> = Vec::new();
+        for alias in aliases {
+            let tokens = catalog_tokens(alias);
+            if tokens.is_empty() {
+                continue;
+            }
+            for variant in [tokens.clone(), strip_articles(&tokens)] {
+                if variant.is_empty() {
+                    continue;
+                }
+                let form = catalog_form(variant);
+                if !forms.iter().any(|existing| existing.tokens == form.tokens) {
+                    forms.push(form);
+                }
+            }
+        }
+        Self {
+            aliases: forms,
+            year,
+        }
+    }
+
+    fn score_form(&self, candidate: &CatalogForm) -> Option<u8> {
+        let mut best: Option<u8> = None;
+        for alias in &self.aliases {
+            let score = if alias.tokens == candidate.tokens {
+                4
+            } else if !alias.concat.is_empty() && alias.concat == candidate.concat {
+                3
+            } else if alias.digits == candidate.digits
+                && alias.text_count == candidate.text_count
+                && !alias.skeleton.is_empty()
+                && !candidate.skeleton.is_empty()
+                && (alias.skeleton == candidate.skeleton
+                    || alias.skeleton_concat == candidate.skeleton_concat)
+            {
+                2
+            } else {
+                continue;
+            };
+            best = Some(best.map_or(score, |current| current.max(score)));
+            if best == Some(4) {
+                break;
+            }
+        }
+        best
+    }
+
+    fn score_tokens(&self, tokens: Vec<String>) -> Option<u8> {
+        let form = catalog_form(tokens);
+        let raw = self.score_form(&form);
+        let stripped_tokens = strip_articles(&form.tokens);
+        let stripped = if stripped_tokens.len() == form.tokens.len() {
+            None
+        } else {
+            self.score_form(&catalog_form(stripped_tokens))
+        };
+        match (raw, stripped) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }
+    }
+
+    /// Match score of a portal catalog title: 4 = exact tokens, 3 = joined/transliterated or
+    /// main title before a subtitle, 2 = consonant-skeleton (Franco vs voweled spelling).
+    pub fn score(&self, candidate: &str) -> Option<u8> {
+        let (cleaned, marked_year) = clean_catalog_candidate(candidate);
+        if let (Some(wanted), Some(found)) = (self.year, marked_year) {
+            if (found - wanted).abs() > 1 {
+                return None;
+            }
+        }
+        let tokens = catalog_tokens(&cleaned);
+        if tokens.is_empty() {
+            return None;
+        }
+        let mut best = self.score_tokens(tokens.clone());
+        if let Some(last) = tokens.last() {
+            if last.len() == 4 && last.chars().all(|c| c.is_ascii_digit()) {
+                if let Ok(value) = last.parse::<i32>() {
+                    if (1900..=2099).contains(&value)
+                        && self
+                            .year
+                            .is_some_and(|wanted| (value - wanted).abs() <= 1)
+                    {
+                        let trimmed = tokens[..tokens.len() - 1].to_vec();
+                        if !trimmed.is_empty() {
+                            if let Some(score) = self.score_tokens(trimmed) {
+                                best = Some(best.map_or(score, |current| current.max(score)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Bilingual catalog names (`Al Hayba - الهيبة`) and dash subtitles keep the full score;
+        // a colon subtitle (`ولاد رزق 3: القاضية`) still matches but ranks below an exact one.
+        for separator in [" - ", " – "] {
+            if let Some((head, _)) = cleaned.split_once(separator) {
+                let head = head.trim();
+                if head.len() < cleaned.len() {
+                    let head_tokens = catalog_tokens(head);
+                    if !head_tokens.is_empty() {
+                        if let Some(score) = self.score_tokens(head_tokens) {
+                            best = Some(best.map_or(score, |current| current.max(score)));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((head, _)) = cleaned.split_once(':') {
+            let head = head.trim();
+            if head.len() < cleaned.len() {
+                let head_tokens = catalog_tokens(head);
+                if !head_tokens.is_empty() {
+                    if let Some(score) = self.score_tokens(head_tokens) {
+                        let score = score.saturating_sub(1).max(1);
+                        best = Some(best.map_or(score, |current| current.max(score)));
+                    }
+                }
+            }
+        }
+        best
+    }
+}
+
+/// Convenience wrapper around [`CatalogMatcher`] for one-off checks and tests.
+pub fn catalog_match_score(aliases: &[String], candidate: &str, year: Option<i32>) -> Option<u8> {
+    CatalogMatcher::new(aliases, year).score(candidate)
 }
 
 /// Whether a release's timing can be the requested episode: a pack (season only) counts for
@@ -844,6 +1328,9 @@ mod tests {
 
     #[test]
     fn release_timing_parses_packed_and_dotted_names() {
+        // Portal episode titles may put a space between the season and episode markers.
+        let spaced = parse_release_timing("EAR - Game of Thrones S01 E01");
+        assert_eq!((spaced.season, spaced.episode), (Some(1), Some(1)));
         let timing =
             parse_release_timing("El.Maddah.Ostouret.Al.Wadi.2022.S02E01.1080p.SHAHID.mkv");
         assert_eq!(
@@ -862,6 +1349,76 @@ mod tests {
     }
 
     #[test]
+    fn catalog_titles_match_arabic_franco_french_and_dubbed_names() {
+        // Arabic catalog wrapper + dubbed marker.
+        assert!(
+            catalog_match_score(
+                &["الفيل الأزرق 2".to_string()],
+                "فيلم الفيل الازرق 2 مدبلج",
+                Some(2024),
+            )
+            .is_some()
+        );
+        // Franco / Latin skeleton: `wlad rzq` vs `Welad Rizk`.
+        let aliases = variants("ولاد رزق 3");
+        assert!(catalog_match_score(&aliases, "Welad Rizk 3", Some(2024)).is_some());
+        assert!(catalog_match_score(&aliases, "ElFeelElAzraq2", None).is_none());
+        // French translated title with article and quality/country markers.
+        let french = vec!["Le Bleu de l'Éléphant".to_string()];
+        assert!(
+            catalog_match_score(&french, "Film - Le Bleu de l Elephant FRENCH 1080p", None)
+                .is_some()
+        );
+        // Dubbed copies, years and sequel numbers.
+        assert!(catalog_match_score(&["Frozen".to_string()], "Frozen مدبلج", None).is_some());
+        assert!(catalog_match_score(&["Frozen".to_string()], "Frozen 2", None).is_none());
+        assert!(
+            catalog_match_score(&["الفيل الأزرق".to_string()], "الفيل الأزرق 2", None).is_none()
+        );
+        assert!(
+            catalog_match_score(
+                &["Blade Runner".to_string()],
+                "Blade Runner 2049",
+                Some(1982)
+            )
+            .is_none()
+        );
+        assert!(
+            catalog_match_score(&["Frozen".to_string()], "Frozen (2013)", Some(2013)).is_some()
+        );
+        assert!(catalog_match_score(&["Frozen".to_string()], "Tangled", None).is_none());
+        // Real portal catalog style: language tag, brackets, Arabic-Indic digits, marked year.
+        assert!(
+            catalog_match_score(&["الفيل الأزرق 2".to_string()], "AR| الفيل الأزرق 2 ", Some(2019))
+                .is_some()
+        );
+        assert!(
+            catalog_match_score(
+                &variants("ولاد رزق 3"),
+                "ولاد رزق AR| ٣ [HDCAM]",
+                Some(2024)
+            )
+            .is_some()
+        );
+        assert!(
+            catalog_match_score(&["Inception".to_string()], "Inception 4K [MULTI-SUB]", None)
+                .is_some()
+        );
+        assert!(
+            catalog_match_score(&["ولاد رزق 3".to_string()], "AR| ولاد رزق 3: القاضية", Some(2024))
+                .is_some()
+        );
+        assert!(
+            catalog_match_score(&["Frozen".to_string()], "ALB| Frozen (2010)", Some(2013))
+                .is_none()
+        );
+        assert_eq!(
+            catalog_match_score(&["Al Hayba".to_string()], "AR| Al Hayba - الهيبة", Some(2017)),
+            Some(4)
+        );
+    }
+
+    #[test]
     fn elcinema_pages_yield_the_english_name() {
         let search = r#"<a href="/en/work/123/"><img data-src="x.jpg"></a><a href="/en/work/123/">t</a><a href="/work/456/">"#;
         assert_eq!(work_ids(search), vec!["123".to_string(), "456".to_string()]);
@@ -872,4 +1429,5 @@ mod tests {
         let real = "<title>Movie - Welad Rizk - 2015 Watch Online، Video، Trailer، photos، Reviews، Showtimes</title>";
         assert_eq!(english_name_of(real).as_deref(), Some("Welad Rizk"));
     }
+
 }

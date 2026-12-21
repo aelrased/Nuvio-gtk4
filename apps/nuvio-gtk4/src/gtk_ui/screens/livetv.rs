@@ -110,6 +110,12 @@ impl LiveTvScreen {
         add_m3u.add_css_class("secondary");
         let matches_button = Button::with_label(&t("المباريات"));
         matches_button.add_css_class("secondary");
+        let section_tabs = GtkBox::new(Orientation::Horizontal, 4);
+        section_tabs.set_direction(crate::gtk_ui::i18n::text_direction());
+        section_tabs.add_css_class("section-tabs");
+        // Equal-width tabs, and the switcher comes first in the header.
+        section_tabs.set_homogeneous(true);
+        header.append(&section_tabs);
         header.append(&matches_button);
         header.append(&add_m3u);
         header.append(&search);
@@ -118,10 +124,6 @@ impl LiveTvScreen {
         title_box.append(&heading);
         title_box.append(&portal_meta);
         header.append(&title_box);
-        let section_tabs = GtkBox::new(Orientation::Horizontal, 4);
-        section_tabs.set_direction(crate::gtk_ui::i18n::text_direction());
-        section_tabs.add_css_class("section-tabs");
-        header.append(&section_tabs);
         root.append(&header);
 
         let status = Label::new(Some(&t("جارٍ تحميل القنوات…")));
