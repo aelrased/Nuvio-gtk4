@@ -31,31 +31,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    # Intel is opt-in on workflow_dispatch: Homebrew no longer provides Intel bottles, so it
-    # installs GTK4/mpv from MacPorts (which may compile from source and take a long time).
-    if: ${{ matrix.arch == 'arm64' || inputs.build_intel == true }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-            pm: brew
-          - arch: x64
-            runner: macos-15-intel
-            pm: ports
-    runs-on: ${{ matrix.runner }}
+  build-arm64:
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Dependencies (Homebrew, arm64)
-        if: matrix.pm == 'brew'
+      - name: Dependencies (Homebrew)
         run: |
           brew install gtk4 mpv librsvg pkgconf
 
-      - name: Dependencies (MacPorts, x64)
-        if: matrix.pm == 'ports'
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Player tests (macOS backend)
+        run: cargo test -p nuvio-player --no-default-features --features gtk4-render
+
+      - name: Build .app and .dmg
+        run: |
+          bash apps/nuvio-gtk4/scripts/build-macos.sh
+          file dist/macos/NuvioGTK4.app/Contents/MacOS/nuvio-gtk4
+          otool -L dist/macos/NuvioGTK4.app/Contents/MacOS/nuvio-gtk4
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: NuvioGTK4-macos-arm64
+          path: dist/macos/*.dmg
+          if-no-files-found: error
+
+  build-intel:
+    # Opt-in only: Homebrew no longer provides Intel bottles, so GTK4/mpv come from MacPorts
+    # (+quartz) and may be built from source, which is slow.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_intel == true }}
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies (MacPorts +quartz)
         run: |
           curl -fsSL -o /tmp/MacPorts.pkg \
             https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg
@@ -80,6 +92,6 @@ jobs:
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
-          name: NuvioGTK4-macos-${{ matrix.arch }}
+          name: NuvioGTK4-macos-x64
           path: dist/macos/*.dmg
           if-no-files-found: error
