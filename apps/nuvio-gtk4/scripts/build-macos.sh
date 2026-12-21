@@ -48,12 +48,14 @@ else
     "${BREW_PREFIX:+$BREW_PREFIX/lib/libmpv.2.dylib}" \
     "${BREW_PREFIX:+$BREW_PREFIX/opt/mpv/lib/libmpv.2.dylib}" \
     /opt/homebrew/lib/libmpv.2.dylib \
-    /usr/local/lib/libmpv.2.dylib; do
+    /usr/local/lib/libmpv.2.dylib \
+    /opt/local/lib/libmpv.2.dylib \
+    /opt/local/opt/mpv/lib/libmpv.2.dylib; do
     [[ -n "$candidate" && -f "$candidate" ]] && { LIBMPV="$candidate"; break; }
   done
 fi
 [[ -n "$LIBMPV" && -f "$LIBMPV" ]] || {
-  echo "error: libmpv.2.dylib not found. Install it with: brew install mpv" >&2
+  echo "error: libmpv.2.dylib not found. Install it with: brew install mpv (or: sudo port install mpv)" >&2
   echo "       or point NUVIO_LIBMPV at a libmpv.2.dylib (e.g. from NuvioDesktop's macOS runtime)." >&2
   exit 1
 }
@@ -121,7 +123,7 @@ done
 if command -v glib-compile-schemas >/dev/null 2>&1; then
   glib-compile-schemas "$SCHEMAS_OUT"
 fi
-for icons_src in "$GTK_SHARE/icons" "${BREW_PREFIX:+$BREW_PREFIX/share/icons}"; do
+for icons_src in "$GTK_SHARE/icons" "${BREW_PREFIX:+$BREW_PREFIX/share/icons}" /opt/local/share/icons; do
   if [[ -n "$icons_src" && -d "$icons_src" ]]; then
     mkdir -p "$BUNDLE/Contents/Resources/share/icons"
     cp -R "$icons_src/." "$BUNDLE/Contents/Resources/share/icons/"
@@ -135,7 +137,8 @@ if [[ -z "$MODULE_DIR" || ! -d "$MODULE_DIR" ]]; then
   for candidate in \
     "${BREW_PREFIX:+$BREW_PREFIX/lib/gdk-pixbuf-2.0/2.10.0/loaders}" \
     /opt/homebrew/lib/gdk-pixbuf-2.0/2.10.0/loaders \
-    /usr/local/lib/gdk-pixbuf-2.0/2.10.0/loaders; do
+    /usr/local/lib/gdk-pixbuf-2.0/2.10.0/loaders \
+    /opt/local/lib/gdk-pixbuf-2.0/2.10.0/loaders; do
     [[ -n "$candidate" && -d "$candidate" ]] && { MODULE_DIR="$candidate"; break; }
   done
 fi
@@ -160,6 +163,7 @@ for candidate in \
   "${PIXBUF_PREFIX:+$PIXBUF_PREFIX/bin/gdk-pixbuf-query-loaders}" \
   "${BREW_PREFIX:+$BREW_PREFIX/bin/gdk-pixbuf-query-loaders}" \
   "${BREW_PREFIX:+$BREW_PREFIX/opt/gdk-pixbuf/bin/gdk-pixbuf-query-loaders}" \
+  /opt/local/bin/gdk-pixbuf-query-loaders \
   "$(command -v gdk-pixbuf-query-loaders 2>/dev/null || true)"; do
   [[ -n "$candidate" && -x "$candidate" ]] && { QUERY_LOADERS="$candidate"; break; }
 done
@@ -180,6 +184,7 @@ fi
 # ---- Bundle dylibs -----------------------------------------------------------------------------
 SEARCH_DIRS="$LIBMPV_DIR:$BUNDLE/Contents/Frameworks"
 [[ -n "$BREW_PREFIX" ]] && SEARCH_DIRS="$SEARCH_DIRS:$BREW_PREFIX/lib:$BREW_PREFIX/opt/gtk4/lib:$BREW_PREFIX/opt/glib/lib"
+SEARCH_DIRS="$SEARCH_DIRS:/opt/local/lib"
 "$ROOT/packaging/macos/bundle-dylibs.sh" \
   --binary "$BUNDLE/Contents/MacOS/nuvio-gtk4" \
   --frameworks "$BUNDLE/Contents/Frameworks" \

@@ -20,6 +20,11 @@ on:
       - "packaging/macos/**"
       - ".github/workflows/gtk4-macos.yml"
   workflow_dispatch:
+    inputs:
+      build_intel:
+        description: "Also build macOS Intel (x86_64) via MacPorts (slow, source builds)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,21 +32,38 @@ concurrency:
 
 jobs:
   build:
+    # Intel is opt-in on workflow_dispatch: Homebrew no longer provides Intel bottles, so it
+    # installs GTK4/mpv from MacPorts (which may compile from source and take a long time).
+    if: ${{ matrix.arch == 'arm64' || inputs.build_intel == true }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Apple Silicon (arm64). Homebrew no longer provides bottles for Intel macOS
-          # (macos-15-intel), so the Intel build is not part of CI.
           - arch: arm64
             runner: macos-15
+            pm: brew
+          - arch: x64
+            runner: macos-15-intel
+            pm: ports
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Dependencies (Homebrew)
+      - name: Dependencies (Homebrew, arm64)
+        if: matrix.pm == 'brew'
         run: |
           brew install gtk4 mpv librsvg pkgconf
+
+      - name: Dependencies (MacPorts, x64)
+        if: matrix.pm == 'ports'
+        run: |
+          curl -fsSL -o /tmp/MacPorts.pkg \
+            https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg
+          sudo installer -pkg /tmp/MacPorts.pkg -target /
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+          echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig" >> "$GITHUB_ENV"
+          sudo env PATH="/opt/local/bin:/opt/local/sbin:$PATH" port -N install gtk4 +quartz mpv librsvg pkgconfig
 
       - name: Rust
         uses: dtolnay/rust-toolchain@stable
