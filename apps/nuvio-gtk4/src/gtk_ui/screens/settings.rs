@@ -1304,15 +1304,19 @@ impl SettingsScreen {
                 &settings.player.decoder_priority.to_string(),
                 |s, v| s.player.decoder_priority = v.parse().unwrap_or(1),
             ));
+            #[cfg(target_os = "linux")]
+            let (vsr_label, hdr_label) = (t("تحسين الدقة الفائق"), t("تحسين HDR"));
+            #[cfg(not(target_os = "linux"))]
+            let (vsr_label, hdr_label) = (t("NVIDIA RTX تحسين فائق"), t("NVIDIA RTX HDR"));
             body.append(&bool_row(
                 core,
-                &t("NVIDIA RTX تحسين فائق"),
+                &vsr_label,
                 settings.player.nvidia_rtx_super_resolution,
                 |s, v| s.player.nvidia_rtx_super_resolution = v,
             ));
             body.append(&bool_row(
                 core,
-                &t("NVIDIA RTX HDR"),
+                &hdr_label,
                 settings.player.nvidia_rtx_hdr,
                 |s, v| s.player.nvidia_rtx_hdr = v,
             ));

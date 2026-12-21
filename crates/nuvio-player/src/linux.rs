@@ -775,8 +775,21 @@ fn startup_options(video: &VideoConfig, gpu_context: &str, hwdec: &str) -> Vec<(
     set("tone-mapping", "bt.2390");
     set("dither-depth", "auto");
     set("deband", "yes");
-    set("scale", "spline36");
-    set("cscale", "spline36");
+    // Linux replacements for the Windows-only NVIDIA RTX toggles. They use mpv's GPU
+    // scaler and tone-mapping pipeline, so they work on NVIDIA, AMD and Intel GPUs.
+    if video.nvidia_rtx_super_resolution {
+        set("scale", "ewa_lanczossharp");
+        set("cscale", "ewa_lanczossharp");
+        set("dscale", "mitchell");
+        set("sharpen", "0.35");
+    } else {
+        set("scale", "spline36");
+        set("cscale", "spline36");
+    }
+    if video.nvidia_rtx_hdr {
+        set("hdr-compute-peak", "yes");
+        set("hdr-contrast-recovery", "0.30");
+    }
     set("demuxer-max-bytes", "150MiB");
     set("demuxer-max-back-bytes", "50MiB");
     set("demuxer-seekable-cache", "yes");
@@ -1535,5 +1548,37 @@ mod tests {
             audio_url: Some(audio.into()),
         };
         assert!(!load_options(&request).contains("audio-files"));
+    }
+
+    #[test]
+    fn linux_remaps_rtx_toggles_to_cross_vendor_mpv_options() {
+        fn values<'a>(options: &'a [(String, String)], name: &str) -> Vec<&'a str> {
+            options
+                .iter()
+                .filter(|(option, _)| option == name)
+                .map(|(_, value)| value.as_str())
+                .collect()
+        }
+        let default = headless_options(&VideoConfig::default());
+        assert!(!default.iter().any(|(name, _)| matches!(name.as_str(), "sharpen" | "hdr-compute-peak")));
+
+        let vsr = headless_options(&VideoConfig {
+            nvidia_rtx_super_resolution: true,
+            ..Default::default()
+        });
+        assert_eq!(values(&vsr, "scale"), vec!["ewa_lanczossharp"]);
+        assert_eq!(values(&vsr, "cscale"), vec!["ewa_lanczossharp"]);
+        assert_eq!(values(&vsr, "dscale"), vec!["mitchell"]);
+        assert_eq!(values(&vsr, "sharpen"), vec!["0.35"]);
+        assert!(!vsr.iter().any(|(name, _)| matches!(name.as_str(), "vf" | "d3d11-adapter")));
+
+        let hdr = headless_options(&VideoConfig {
+            nvidia_rtx_hdr: true,
+            ..Default::default()
+        });
+        assert_eq!(values(&hdr, "hdr-compute-peak"), vec!["yes"]);
+        assert_eq!(values(&hdr, "hdr-contrast-recovery"), vec!["0.30"]);
+        assert_eq!(values(&hdr, "target-colorspace-hint"), vec!["yes"]);
+        assert_eq!(values(&hdr, "tone-mapping").last(), Some(&"bt.2390"));
     }
 }
