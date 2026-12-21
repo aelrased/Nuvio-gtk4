@@ -2,6 +2,7 @@ name: gtk4-macos
 
 on:
   push:
+    branches: [main]
     paths:
       - "apps/nuvio-gtk4/**"
       - "crates/nuvio-app/**"
@@ -27,9 +28,9 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-14
+            runner: macos-15
           - arch: x64
-            runner: macos-13
+            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
