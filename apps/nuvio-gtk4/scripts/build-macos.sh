@@ -152,7 +152,6 @@ if [[ -n "$MODULE_DIR" && -d "$MODULE_DIR" ]]; then
   for so in "$MODULE_DIR"/*.so; do
     [[ -f "$so" ]] || continue
     cp -L "$so" "$LOADERS_STAGE/"
-    SEEDS+=("$LOADERS_STAGE/$(basename "$so")")
   done
 fi
 
@@ -189,6 +188,7 @@ SEARCH_DIRS="$SEARCH_DIRS:/opt/local/lib"
   --binary "$BUNDLE/Contents/MacOS/nuvio-gtk4" \
   --frameworks "$BUNDLE/Contents/Frameworks" \
   --search "$SEARCH_DIRS" \
+  --modules "$LOADERS_STAGE" \
   "${SEEDS[@]}"
 
 # ---- Code signing ------------------------------------------------------------------------------
@@ -198,7 +198,8 @@ if [[ "$IDENTITY" != "-" ]]; then
   SIGN_FLAGS+=(--options runtime --timestamp)
 fi
 shopt -s nullglob
-for lib in "$BUNDLE/Contents/Frameworks/"*.dylib "$LOADERS_STAGE/"*.so; do
+for lib in "$BUNDLE/Contents/Frameworks/"* "$LOADERS_STAGE/"*.so "$LOADERS_STAGE/"*.dylib; do
+  [[ -f "$lib" ]] || continue
   codesign "${SIGN_FLAGS[@]}" "$lib"
 done
 shopt -u nullglob
