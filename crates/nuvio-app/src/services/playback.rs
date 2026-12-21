@@ -343,7 +343,7 @@ pub fn device_languages() -> Vec<String> {
     device_languages_from_env()
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn device_languages() -> Vec<String> {
     device_languages_from_env()
 }
