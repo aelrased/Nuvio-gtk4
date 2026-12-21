@@ -2,6 +2,7 @@ name: gtk4-linux
 
 on:
   push:
+    branches: [main]
     paths:
       - "apps/nuvio-gtk4/**"
       - "crates/nuvio-app/**"
@@ -13,6 +14,11 @@ on:
     paths:
       - "apps/nuvio-gtk4/**"
       - "crates/**"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
