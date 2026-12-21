@@ -201,9 +201,16 @@ impl LibraryScreen {
                 grid.set_margin_end(32);
                 grid.set_margin_top(4);
                 grid.set_margin_bottom(24);
+                // Continues cards are wider than posters; compute how many fit instead of fixing
+                // a column count that would force the window wider than the screen.
+                let columns = components::grid_columns(
+                    components::content_width(&self.root) - 64,
+                    crate::gtk_ui::px(components::CONTINUE_WIDTH),
+                    18,
+                );
                 for entry in &selected {
                     let card = components::continue_card(entry, &self.on_continue);
-                    components::grid_append(&grid, &card, 7);
+                    components::grid_append(&grid, &card, columns);
                 }
                 self.body.append(&grid);
             }
