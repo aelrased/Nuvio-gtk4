@@ -206,6 +206,9 @@ pub enum PlayerCommand {
     SetMute { mute: bool },
     SetSpeed { speed: f64 },
     SetAudioTrack { id: String },
+    /// `"no"`, `"auto"` or a track id. Needed after a render context is recreated: mpv
+    /// uninitializes the video output on release and drops the video track (`vid=no`).
+    SetVideoTrack { id: String },
     SetAudioLanguages { languages: Vec<String> },
     SetSubtitleTrack { id: String },
     /// Hidden secondary subtitle track for reference listening: `Some(id)` puts that embedded

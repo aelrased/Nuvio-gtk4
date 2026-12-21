@@ -1912,6 +1912,7 @@ impl GtkApp {
             .into_owned();
         self.open_player(request, title, None, test_subtitle, false)?;
         self.schedule_cycle(path);
+        self.schedule_pip_test();
         // Test hook: run the automatic-at-load sync as if an addon subtitle had just loaded.
         if std::env::var_os("NUVIO_GTK_TEST_AUTOSYNC").is_some() {
             let state = self.clone();
@@ -5121,6 +5122,66 @@ impl GtkApp {
         });
     }
 
+    /// `NUVIO_GTK_TEST_PIP=1` enters PiP two seconds after the test clip starts, returns two
+    /// seconds later, probes the frame after each move and closes the window. The reparent
+    /// hand-off (GLArea unrealize/realize plus the render context) is the fragile part, so it
+    /// needs a scripted run: with `NUVIO_GTK_DIAG=1` both probes should print a bright frame and
+    /// the log must stay free of Gtk-CRITICAL / duplicate GtkStack page warnings.
+    fn schedule_pip_test(self: &Rc<Self>) {
+        if std::env::var_os("NUVIO_GTK_TEST_PIP").is_none() {
+            return;
+        }
+        let state = self.clone();
+        glib::timeout_add_seconds_local_once(2, move || {
+            eprintln!(
+                "[gtk4][diag] pip enter: visible={:?}",
+                state.root.visible_child_name()
+            );
+            state.toggle_pip();
+            let probe = state.clone();
+            glib::timeout_add_local_once(Duration::from_millis(900), move || {
+                eprintln!(
+                    "[gtk4][diag] pip entered: pip={} visible={:?} size={:?} root={}x{} scale={}",
+                    probe.pip_window.borrow().is_some(),
+                    probe.root.visible_child_name(),
+                    probe
+                        .pip_window
+                        .borrow()
+                        .as_ref()
+                        .map(|window| (window.width(), window.height())),
+                    probe.player_widget.root.width(),
+                    probe.player_widget.root.height(),
+                    probe.window.scale_factor(),
+                );
+                probe.player_widget.probe_frame();
+            });
+            let back = state.clone();
+            glib::timeout_add_seconds_local_once(2, move || {
+                eprintln!("[gtk4][diag] pip return");
+                back.close_pip();
+                let probe = back.clone();
+                glib::timeout_add_local_once(Duration::from_millis(900), move || {
+                    eprintln!(
+                        "[gtk4][diag] pip returned: pip={} visible={:?} main={}x{} root={}x{}",
+                        probe.pip_window.borrow().is_some(),
+                        probe.root.visible_child_name(),
+                        probe.window.width(),
+                        probe.window.height(),
+                        probe.player_widget.root.width(),
+                        probe.player_widget.root.height(),
+                    );
+                    probe.player_widget.probe_frame();
+                });
+                let done = back.clone();
+                glib::timeout_add_seconds_local_once(2, move || {
+                    eprintln!("[gtk4][diag] pip test done");
+                    done.close_player();
+                    done.window.close();
+                });
+            });
+        });
+    }
+
     /// Moves the player into a small always-on-top window and back (same mpv session).
     fn toggle_pip(self: &Rc<Self>) {
         if self.pip_window.borrow().is_some() {
@@ -5130,11 +5191,14 @@ impl GtkApp {
         let Some((lib, handle)) = self.attach_info.borrow().clone() else {
             return;
         };
+        let video_track = selected_video_track(&self.session);
         self.player_widget.detach_mpv();
-        // Show the page behind before the player leaves the stack: unparenting the visible child
-        // used to leave the transition snapshotting a widget that no longer had that parent.
-        self.root.set_visible_child_name("shell");
-        self.player_widget.root.unparent();
+        // Park the page behind without the crossfade, then drop the player page through the
+        // stack. A running transition snapshots the outgoing child, and unparenting the child
+        // directly leaves the GtkStackPage registered: GTK then warns about a duplicate "player"
+        // page and paints a child it no longer owns.
+        self.switch_page_instantly("shell");
+        self.detach_player_page();
         let window = gtk4::Window::builder()
             .title("Nuvio GTK4 — PiP")
             .transient_for(&self.window)
@@ -5152,7 +5216,12 @@ impl GtkApp {
             });
         }
         window.present();
-        self.player_widget.attach_mpv(lib, handle, || {});
+        {
+            let session = self.session.clone();
+            self.player_widget.attach_mpv(lib, handle, move || {
+                restore_video_track(&session, video_track);
+            });
+        }
         self.player_widget.root.grab_focus();
         {
             // Capture phase: `p` must bring the player back even if the video surface has the
@@ -5178,15 +5247,31 @@ impl GtkApp {
         let Some(window) = self.pip_window.borrow_mut().take() else {
             return;
         };
+        let video_track = selected_video_track(&self.session);
         self.player_widget.detach_mpv();
         self.player_widget.root.unparent();
         window.destroy();
+        // Let the PiP window's GL surface and frame clock finish tearing down before the GLArea
+        // realizes again on the main window.
+        let state = self.clone();
+        glib::idle_add_local_once(move || state.restore_player_from_pip(video_track));
+    }
+
+    fn restore_player_from_pip(self: &Rc<Self>, video_track: Option<String>) {
+        if self.pip_window.borrow().is_some() || self.player_widget.root.parent().is_some() {
+            return;
+        }
         self.root
             .add_named(&self.player_widget.root, Some("player"));
-        self.root.set_visible_child_name("player");
-        if let Some((lib, handle)) = self.attach_info.borrow().clone() {
-            self.player_widget.attach_mpv(lib, handle, || {});
-        }
+        // If the session was closed while the return was pending, stop at the parked page.
+        let Some((lib, handle)) = self.attach_info.borrow().clone() else {
+            return;
+        };
+        self.switch_page_instantly("player");
+        let session = self.session.clone();
+        self.player_widget.attach_mpv(lib, handle, move || {
+            restore_video_track(&session, video_track);
+        });
     }
 
     fn dismantle_pip(&self) {
@@ -5196,6 +5281,24 @@ impl GtkApp {
             window.destroy();
             self.root
                 .add_named(&self.player_widget.root, Some("player"));
+        }
+    }
+
+    /// Switches the page stack without animating. The PiP reparent unparents and re-adds the
+    /// player page; running a crossfade across that leaves a stale `GtkStackPage` behind (GTK
+    /// then reports a duplicate "player" page and the window paints black).
+    fn switch_page_instantly(&self, name: &str) {
+        let previous = self.root.transition_type();
+        self.root.set_transition_type(StackTransitionType::None);
+        self.root.set_visible_child_name(name);
+        self.root.set_transition_type(previous);
+    }
+
+    /// Removes the player page from the stack. `gtk_stack_remove` drops the page record as well as
+    /// unparenting the child; a bare `unparent()` leaves the page (and its name) behind.
+    fn detach_player_page(&self) {
+        if self.player_widget.root.parent().is_some() {
+            self.root.remove(&self.player_widget.root);
         }
     }
 
@@ -5316,6 +5419,31 @@ fn request_snapshot(session: u64) -> PlayerSnapshot {
         sub_visible: true,
         speed: 1.0,
         ..Default::default()
+    }
+}
+
+/// The video track mpv has selected right now (`None` while no video is active).
+fn selected_video_track(session: &Rc<RefCell<Option<PlayerSession>>>) -> Option<String> {
+    session
+        .borrow()
+        .as_ref()
+        .and_then(|session| session.player().property("vid"))
+        .filter(|id| id != "no")
+}
+
+/// Releasing the mpv render context for a GLArea reparent uninitializes the video output, and
+/// mpv drops the video track with it (`vid=no`). Once the new render context is ready, select
+/// the saved track again or the PiP window (and the player after returning) stays black.
+fn restore_video_track(session: &Rc<RefCell<Option<PlayerSession>>>, track: Option<String>) {
+    let Some(track) = track else {
+        return;
+    };
+    let borrow = session.borrow();
+    let Some(session) = borrow.as_ref() else {
+        return;
+    };
+    if session.player().property("vid").as_deref() == Some("no") {
+        session.send(PlayerCommand::SetVideoTrack { id: track });
     }
 }
 

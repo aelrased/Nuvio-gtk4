@@ -1186,6 +1186,7 @@ impl Player {
             PlayerCommand::SetMute { mute } => mpv.set_property("mute", if *mute { "yes" } else { "no" }),
             PlayerCommand::SetSpeed { speed } => mpv.set_property_f64("speed", speed.clamp(SPEED_MIN, SPEED_MAX)),
             PlayerCommand::SetAudioTrack { id } => mpv.set_property("aid", id),
+            PlayerCommand::SetVideoTrack { id } => mpv.set_property("vid", id),
             PlayerCommand::SetAudioLanguages { languages } => {
                 mpv.set_property("alang", &languages.join(","))?;
                 mpv.set_property("aid", "auto")
