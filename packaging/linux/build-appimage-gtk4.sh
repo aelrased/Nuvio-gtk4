@@ -30,7 +30,7 @@ fi
 [[ -x "$ENGINE" ]] || { echo "error: Usenet engine not found: $ENGINE (run scripts/bundle_usenet_engine.sh)" >&2; exit 1; }
 [[ -n "$TOOL" ]] || { echo "error: appimagetool not found (set APPIMAGETOOL or install it)" >&2; exit 1; }
 
-APPDIR="$OUT/NuvioAstra.AppDir"
+APPDIR="$OUT/NuvioGTK4.AppDir"
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 install -m 0755 "$BIN" "$APPDIR/usr/bin/nuvio-gtk4"
@@ -40,8 +40,8 @@ if [[ -n "$WHISPER" ]]; then
 fi
 install -m 0644 "$ROOT/packaging/linux/nuvio-gtk4.desktop" "$APPDIR/nuvio-gtk4.desktop"
 install -m 0644 "$ROOT/packaging/linux/nuvio-gtk4.desktop" "$APPDIR/usr/share/applications/nuvio-gtk4.desktop"
-install -m 0644 "$ICON" "$APPDIR/nuvio-astra.png"
-install -m 0644 "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/nuvio-astra.png"
+install -m 0644 "$ICON" "$APPDIR/nuvio-gtk4.png"
+install -m 0644 "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/nuvio-gtk4.png"
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
@@ -51,5 +51,5 @@ exec "$HERE/usr/bin/nuvio-gtk4" "$@"
 RUN
 chmod +x "$APPDIR/AppRun"
 mkdir -p "$OUT"
-ARCH="$ARCH" "$TOOL" "$APPDIR" "$OUT/NuvioAstra-${VERSION}-${ARCH}.AppImage"
-echo "built $OUT/NuvioAstra-${VERSION}-${ARCH}.AppImage"
+ARCH="$ARCH" "$TOOL" "$APPDIR" "$OUT/NuvioGTK4-${VERSION}-${ARCH}.AppImage"
+echo "built $OUT/NuvioGTK4-${VERSION}-${ARCH}.AppImage"

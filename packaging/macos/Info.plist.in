@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Nuvio Astra</string>
+    <string>Nuvio GTK4</string>
     <key>CFBundleExecutable</key>
     <string>nuvio-gtk4</string>
     <key>CFBundleIdentifier</key>
-    <string>com.nuvio.astra.gtk</string>
+    <string>com.nuvio.gtk4</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Nuvio Astra</string>
+    <string>Nuvio GTK4</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -21,7 +21,7 @@
     <key>CFBundleVersion</key>
     <string>@VERSION@</string>
     <key>CFBundleIconFile</key>
-    <string>nuvio-astra</string>
+    <string>nuvio-gtk4</string>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
     <key>LSApplicationCategoryType</key>
@@ -34,7 +34,7 @@
     <array>
         <dict>
             <key>CFBundleURLName</key>
-            <string>Nuvio Astra</string>
+            <string>Nuvio GTK4</string>
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>nuvio</string>

@@ -29,28 +29,30 @@ fi
 [[ -x "$ENGINE" ]] || { echo "error: Usenet engine not found: $ENGINE (run scripts/bundle_usenet_engine.sh)" >&2; exit 1; }
 [[ -f "$ICON" ]] || { echo "error: icon not found: $ICON" >&2; exit 1; }
 
-PKG="$OUT/nuvio-astra_${VERSION}_${ARCH}"
+PKG="$OUT/nuvio-gtk4_${VERSION}_${ARCH}"
 rm -rf "$PKG"
-mkdir -p "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/lib/nuvio-astra" "$PKG/etc/ld.so.conf.d" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/256x256/apps"
+mkdir -p "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/lib/nuvio-gtk4" "$PKG/etc/ld.so.conf.d" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/256x256/apps"
 
 install -m 0755 "$BIN" "$PKG/usr/bin/nuvio-gtk4"
 install -m 0755 "$ENGINE" "$PKG/usr/lib/nuvio-usenet"
 if [[ -n "$WHISPER" ]]; then
-  install -m 0644 "$WHISPER" "$PKG/usr/lib/nuvio-astra/libnuvio_whisper.so"
-  printf '/usr/lib/nuvio-astra\n' > "$PKG/etc/ld.so.conf.d/nuvio-astra.conf"
+  install -m 0644 "$WHISPER" "$PKG/usr/lib/nuvio-gtk4/libnuvio_whisper.so"
+  printf '/usr/lib/nuvio-gtk4\n' > "$PKG/etc/ld.so.conf.d/nuvio-gtk4.conf"
 fi
 install -m 0644 "$ROOT/packaging/linux/nuvio-gtk4.desktop" "$PKG/usr/share/applications/nuvio-gtk4.desktop"
-install -m 0644 "$ICON" "$PKG/usr/share/icons/hicolor/256x256/apps/nuvio-astra.png"
+install -m 0644 "$ICON" "$PKG/usr/share/icons/hicolor/256x256/apps/nuvio-gtk4.png"
 
 cat > "$PKG/DEBIAN/control" <<CONTROL
-Package: nuvio-astra
+Package: nuvio-gtk4
 Version: $VERSION
 Section: video
 Priority: optional
 Architecture: $ARCH
-Maintainer: Nuvio Astra <noreply@localhost>
+Maintainer: Nuvio GTK4 <noreply@localhost>
 Depends: libgtk-4-1, libmpv2 | libmpv1, libssl3, libegl1, libgl1
-Description: Nuvio Astra native GTK4 client
+Conflicts: nuvio-astra
+Replaces: nuvio-astra
+Description: Nuvio GTK4 - native GTK4 client for Nuvio
  GTK4 + libmpv (mpv_render_context) client for Wayland and X11, with no WebKit and no GTK3.
 CONTROL
 

@@ -2395,7 +2395,7 @@ impl SettingsScreen {
     fn licenses_page(self: &Rc<Self>) -> GtkBox {
         let (page, body) = self.page(tr(self.lang, "licenses"));
         for line in [
-            "Nuvio Astra — GPL-3.0-only.",
+            "Nuvio GTK4 — GPL-3.0-only.",
             "libmpv — GPL-2.0-or-later (runtime).",
             "Nuvio Engine (libtorrent) — BSD-3-Clause.",
             "nuvio-usenet engine — GPL-3.0 (NuvioMedia/nuvio-usenet-engine); see its NOTICE.md and licenses/.",
@@ -2416,7 +2416,7 @@ impl SettingsScreen {
     fn about_page(self: &Rc<Self>) -> GtkBox {
         let (page, body) = self.page(tr(self.lang, "about"));
         for line in [
-            t("Nuvio Astra — عميل GTK4 أصلي (Linux)."),
+            t("Nuvio GTK4 — عميل GTK4 أصلي (Linux)."),
             t("المشغل: libmpv عبر mpv_render_context (Wayland/X11) بدون GTK3 أو WebKit."),
             t("الواجهة: GTK 4، واجهة عربية RTL، تصميم مستوحى من نسخة الويب."),
             t("الترخيص: GPL-3.0-only."),

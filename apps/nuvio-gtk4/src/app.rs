@@ -524,7 +524,7 @@ fn handle_deep_link(core: &Arc<AppCore>, raw: &str, tx: std::sync::mpsc::Sender<
 pub fn activate(app: &Application) {
     let window = ApplicationWindow::builder()
         .application(app)
-        .title("Nuvio Astra · GTK4")
+        .title("Nuvio GTK4")
         .default_width(1400)
         .default_height(860)
         .build();
@@ -5136,7 +5136,7 @@ impl GtkApp {
         self.root.set_visible_child_name("shell");
         self.player_widget.root.unparent();
         let window = gtk4::Window::builder()
-            .title("Nuvio Astra — PiP")
+            .title("Nuvio GTK4 — PiP")
             .transient_for(&self.window)
             .default_width(640)
             .default_height(360)

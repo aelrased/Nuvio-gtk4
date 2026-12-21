@@ -72,7 +72,7 @@ impl Sidebar {
         };
         logo.set_pixel_size(38);
         logo.add_css_class("brand-logo");
-        let brand_label = Label::new(Some("Nuvio Astra"));
+        let brand_label = Label::new(Some("Nuvio GTK4"));
         brand_label.add_css_class("brand-name");
         let brand_revealer = Revealer::new();
         brand_revealer.set_transition_type(RevealerTransitionType::SlideRight);

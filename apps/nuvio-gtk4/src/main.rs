@@ -180,7 +180,7 @@ fn main() -> glib::ExitCode {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
     }
     let application = gtk4::Application::builder()
-        .application_id("com.nuvio.astra.gtk")
+        .application_id("com.nuvio.gtk4")
         .build();
     application.connect_startup(|_| gtk_ui::load_css());
     application.connect_open(|_app, files, _n| {

@@ -1,6 +1,6 @@
 # nuvio-gtk4
 
-برنامج Nuvio Astra الأصلي لواجهة **GTK4** على Linux.
+برنامج **Nuvio GTK4** — عميل Nuvio الأصلي لواجهة GTK4 على Linux وماك.
 
 ## الحالة
 
@@ -83,7 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File apps\nuvio-gtk4\scripts\run-
 
 > قبل التشغيل اقفل أي نسخة قديمة: `Get-Process nuvio-gtk4 -ErrorAction SilentlyContinue | Stop-Process -Force`
 > (GTK بيمنع أكثر من نسخة، فنسخة قديمة شغالة بتخلي التشغيل الجديد يفتح القديمة). عنوان النسخة الجديدة:
-> **`Nuvio Astra · GTK4`**.
+> **`Nuvio GTK4`**.
 
 > **للأداء:** استخدم نسخة **release** (`build-windows.ps1 -Release` ثم `run-windows.ps1 -Profile release`).
 > نسخة debug أبطأ بكتير في تحميل الصور والرسم. كمان صور الكروت بتتحمّل **عند ظهورها** فقط،
@@ -108,7 +108,7 @@ brew install gtk4 mpv librsvg pkgconf
 
 ```bash
 bash apps/nuvio-gtk4/scripts/build-macos.sh
-# الناتج: dist/macos/NuvioAstra.app و dist/macos/NuvioAstra-<version>-<arch>.dmg
+# الناتج: dist/macos/NuvioGTK4.app و dist/macos/NuvioGTK4-<version>-<arch>.dmg
 ```
 
 السكربت يبني نسخة release، ينزّل محرّك Usenet الرسمي لماك من `build.rs`، ينسخ

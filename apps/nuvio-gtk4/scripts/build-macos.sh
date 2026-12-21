@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Nuvio Astra (GTK4 client) as a macOS .app bundle and .dmg. macOS only.
+# Builds Nuvio GTK4 as a macOS .app bundle and .dmg. macOS only.
 #
 # Requirements (Homebrew): gtk4, libmpv (mpv), librsvg, pkgconf; plus Rust (stable) and Xcode
 # command line tools. The Usenet engine is downloaded and verified by build.rs (nuvio-usenet,
@@ -84,7 +84,7 @@ usenet_engine="$APP/lib/nuvio-usenet"
 [[ -x "$usenet_engine" ]] || { echo "error: Usenet engine not found: $usenet_engine" >&2; exit 1; }
 
 # ---- .app skeleton -----------------------------------------------------------------------------
-BUNDLE="$OUT/NuvioAstra.app"
+BUNDLE="$OUT/NuvioGTK4.app"
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources/lib" "$BUNDLE/Contents/Resources/share" "$BUNDLE/Contents/Frameworks"
 install -m 0755 "$macos_bin" "$BUNDLE/Contents/MacOS/nuvio-gtk4"
@@ -96,14 +96,14 @@ printf 'APPL????' > "$BUNDLE/Contents/PkgInfo"
 # ---- Icon (.icns) ------------------------------------------------------------------------------
 ICON_SRC="$ROOT/packaging/branding/nuvio-astra.png"
 if [[ -f "$ICON_SRC" ]]; then
-  ICONSET="$(mktemp -d)/nuvio-astra.iconset"
+  ICONSET="$(mktemp -d)/nuvio-gtk4.iconset"
   mkdir -p "$ICONSET"
   for size in 16 32 128 256 512; do
     sips -z "$size" "$size" "$ICON_SRC" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
     double=$((size * 2))
     sips -z "$double" "$double" "$ICON_SRC" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
   done
-  iconutil -c icns "$ICONSET" -o "$BUNDLE/Contents/Resources/nuvio-astra.icns"
+  iconutil -c icns "$ICONSET" -o "$BUNDLE/Contents/Resources/nuvio-gtk4.icns"
   rm -rf "$(dirname "$ICONSET")"
 fi
 
@@ -203,12 +203,12 @@ codesign "${SIGN_FLAGS[@]}" "$BUNDLE"
 
 # ---- DMG ---------------------------------------------------------------------------------------
 STAGE="$OUT/dmg"
-DMG="$OUT/NuvioAstra-${VERSION}-${ARCH}.dmg"
+DMG="$OUT/NuvioGTK4-${VERSION}-${ARCH}.dmg"
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"
 cp -R "$BUNDLE" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "Nuvio Astra" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+hdiutil create -volname "Nuvio GTK4" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 rm -rf "$STAGE"
 
 if [[ -n "${NUVIO_MACOS_NOTARY_PROFILE:-}" && "$IDENTITY" != "-" ]]; then

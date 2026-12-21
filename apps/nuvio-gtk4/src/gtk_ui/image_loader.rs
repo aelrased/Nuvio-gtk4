@@ -31,7 +31,7 @@ fn client() -> &'static reqwest::blocking::Client {
         reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(15))
             // Some catalog hosts (Xtream and related CDNs) reset connections without a UA.
-            .user_agent(concat!("NuvioAstra/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("NuvioGTK4/", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("image client")
     })

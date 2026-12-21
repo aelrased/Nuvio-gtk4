@@ -267,7 +267,7 @@ impl FullPlayerWidget {
             back_btn.connect_clicked(move |_| on_close());
         }
 
-        let title_label = Label::new(Some("Nuvio Astra"));
+        let title_label = Label::new(Some("Nuvio GTK4"));
         title_label.add_css_class("player-title");
         title_label.set_halign(Align::Start);
         title_label.set_hexpand(true);
