@@ -6,7 +6,7 @@
 
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const MAX_VARIANTS: usize = 8;
@@ -229,10 +229,19 @@ pub fn original_title_forms(original: &str) -> Vec<String> {
 // ---------------------------------------------------------------- elCinema bridge
 
 const ELCINEMA_BASE: &str = "https://elcinema.com";
+const ELCINEMA_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
+const ELCINEMA_LOOKUP_TIMEOUT: Duration = Duration::from_secs(4);
 
 fn elcinema_cache() -> &'static Mutex<HashMap<String, Vec<String>>> {
     static CACHE: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+type ElcinemaCell = Arc<tokio::sync::OnceCell<Vec<String>>>;
+
+fn elcinema_inflight() -> &'static Mutex<HashMap<String, ElcinemaCell>> {
+    static INFLIGHT: OnceLock<Mutex<HashMap<String, ElcinemaCell>>> = OnceLock::new();
+    INFLIGHT.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn percent_encode(value: &str) -> String {
@@ -259,7 +268,7 @@ fn elcinema_client() -> Result<&'static reqwest::Client, String> {
 
 async fn elcinema_get(client: &reqwest::Client, url: &str) -> Option<String> {
     let response = tokio::time::timeout(
-        Duration::from_secs(8),
+        ELCINEMA_REQUEST_TIMEOUT,
         client
             .get(url)
             .header("User-Agent", "Atlas/1.0")
@@ -275,8 +284,10 @@ async fn elcinema_get(client: &reqwest::Client, url: &str) -> Option<String> {
     response.text().await.ok()
 }
 
-/// English names of an Arabic title from elCinema (search page → work page `<title>`), best
-/// first, at most two. Empty for non-Arabic titles, offline, or no match.
+/// English names of an Arabic title from elCinema's English search page, best first, at most
+/// two. The lookup is single-flight per normalized title (the Sources window asks for the same
+/// title from Knaben, Usenet, Easynews and IPTV at once), and a timeout/failure is not cached so
+/// the next search can retry. Empty for non-Arabic titles, offline, or no match.
 pub async fn elcinema_names(title: &str) -> Vec<String> {
     if !contains_arabic(title) {
         return Vec::new();
@@ -290,45 +301,99 @@ pub async fn elcinema_names(title: &str) -> Vec<String> {
     {
         return names;
     }
-    let names = tokio::time::timeout(Duration::from_secs(10), elcinema_names_uncached(title))
-        .await
-        .unwrap_or_default();
-    elcinema_cache()
+    let cell = elcinema_inflight()
         .lock()
-        .expect("elcinema cache")
-        .insert(key, names.clone());
+        .expect("elcinema inflight")
+        .entry(key.clone())
+        .or_insert_with(|| Arc::new(tokio::sync::OnceCell::new()))
+        .clone();
+    let names = cell
+        .get_or_init(|| async {
+            let fetched = tokio::time::timeout(
+                ELCINEMA_LOOKUP_TIMEOUT,
+                elcinema_names_uncached(title),
+            )
+            .await
+            .ok()
+            .flatten();
+            match fetched {
+                Some(names) => {
+                    if let Ok(mut cache) = elcinema_cache().lock() {
+                        cache.insert(key.clone(), names.clone());
+                    }
+                    names
+                }
+                // Timed out or offline: let the caller continue with local variants, and do not
+                // poison the cache with an empty answer.
+                None => Vec::new(),
+            }
+        })
+        .await
+        .clone();
+    if let Ok(mut inflight) = elcinema_inflight().lock() {
+        if inflight.get(&key).is_some_and(|entry| Arc::ptr_eq(entry, &cell)) {
+            inflight.remove(&key);
+        }
+    }
     names
 }
 
-async fn elcinema_names_uncached(title: &str) -> Vec<String> {
-    let Ok(client) = elcinema_client() else {
-        return Vec::new();
-    };
-    let client = client.clone();
-    let search_url = format!("{ELCINEMA_BASE}/search/?q={}", percent_encode(title));
-    let Some(page) = elcinema_get(&client, &search_url).await else {
-        return Vec::new();
-    };
+async fn elcinema_names_uncached(title: &str) -> Option<Vec<String>> {
+    let client = elcinema_client().ok()?;
+    // The English search page lists each work's English/Latin title next to its id, so one
+    // request is enough (the old search-page → work-page walk cost 2-4 sequential requests).
+    let search_url = format!("{ELCINEMA_BASE}/en/search/?q={}", percent_encode(title));
+    let page = elcinema_get(client, &search_url).await?;
     let mut out: Vec<String> = Vec::new();
-    // elCinema search also returns unrelated works with similar Arabic names; only keep a
-    // name whose skeleton matches the searched title's own Franco forms.
+    // elCinema search also returns unrelated works with similar names; only keep a name whose
+    // skeleton matches the searched title's own Franco forms.
     let franco = franco_variants(title);
-    for id in work_ids(&page).into_iter().take(3) {
-        let url = format!("{ELCINEMA_BASE}/en/work/{id}/");
-        let Some(work) = elcinema_get(&client, &url).await else {
+    for name in search_work_titles(&page).into_iter().take(5) {
+        if !title_matches(&franco, &name) {
             continue;
-        };
-        if let Some(name) = english_name_of(&work) {
-            if !title_matches(&franco, &name) {
-                continue;
-            }
-            if !out.iter().any(|existing| existing == &name) {
-                out.push(name);
-            }
+        }
+        if !out.iter().any(|existing| existing == &name) {
+            out.push(name);
         }
         if out.len() >= 2 {
             break;
         }
+    }
+    Some(out)
+}
+
+fn strip_html_tags(raw: &str) -> String {
+    static TAG_RE: OnceLock<Regex> = OnceLock::new();
+    let re = TAG_RE.get_or_init(|| Regex::new(r"(?is)<[^>]+>").expect("tag regex"));
+    re.replace_all(raw, " ").into_owned()
+}
+
+/// Work titles of an elCinema search page in display order, linked to their work ids (image-only
+/// anchors skipped, repeated anchors deduplicated), with HTML tags/entities cleaned.
+pub fn search_work_titles(page: &str) -> Vec<String> {
+    static LINK_RE: OnceLock<Regex> = OnceLock::new();
+    let re = LINK_RE.get_or_init(|| {
+        Regex::new(
+            r#"(?is)<a[^>]*href="(?:https?://elcinema\.com)?(?:/en)?/work/(\d+)/?"[^>]*>(.*?)</a>"#,
+        )
+        .expect("work link regex")
+    });
+    let mut seen_ids = HashSet::new();
+    let mut out = Vec::new();
+    for captures in re.captures_iter(page) {
+        let Some(id) = captures.get(1).map(|value| value.as_str()) else {
+            continue;
+        };
+        let raw = captures.get(2).map(|value| value.as_str()).unwrap_or("");
+        let stripped = strip_html_tags(raw);
+        let decoded = quick_xml::escape::unescape(stripped.trim())
+            .map(|value| value.into_owned())
+            .unwrap_or(stripped);
+        let title = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
+        if title.is_empty() || !seen_ids.insert(id.to_string()) {
+            continue;
+        }
+        out.push(title);
     }
     out
 }
@@ -1428,6 +1493,25 @@ mod tests {
         // The real elCinema format: "{Type} - {English name} - {year} Watch Online، …".
         let real = "<title>Movie - Welad Rizk - 2015 Watch Online، Video، Trailer، photos، Reviews، Showtimes</title>";
         assert_eq!(english_name_of(real).as_deref(), Some("Welad Rizk"));
+    }
+
+    #[test]
+    fn elcinema_search_page_titles_are_parsed_in_order() {
+        let page = r#"
+            <li><div><a href="/en/work/2019662/"><img data-src="poster.jpg"></a></div>
+                <ul><li><a href="/en/work/2019662/">El Feel El Azraq</a></li></ul></li>
+            <li><a href="/en/work/2059159/">The Blue &amp; Elephant</a></li>
+            <li><a href="/work/2054468/">  El Feel El Azraq 2  </a></li>
+            <li><a href="/en/work/2054468/">Duplicate anchor for the same work</a></li>
+        "#;
+        assert_eq!(
+            search_work_titles(page),
+            vec![
+                "El Feel El Azraq".to_string(),
+                "The Blue & Elephant".to_string(),
+                "El Feel El Azraq 2".to_string()
+            ]
+        );
     }
 
 }

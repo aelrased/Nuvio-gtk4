@@ -115,6 +115,41 @@ impl DetailsScreen {
                 core.runtime.block_on(async {
                     let details = nuvio_app::api::details(&core, &content_type, &id).await?;
                     let profile = core.active_profile();
+                    // Warm both title lookups while the user reads the details page, so opening
+                    // the Sources window later finds them already cached (TMDB first, elCinema
+                    // fallback).
+                    {
+                        let mut titles: Vec<String> = Vec::new();
+                        for candidate in [Some(details.meta.name.clone()), details.meta.original_name.clone()]
+                            .into_iter()
+                            .flatten()
+                        {
+                            if nuvio_app::services::title_names::contains_arabic(&candidate)
+                                && !titles.iter().any(|existing| existing == &candidate)
+                            {
+                                titles.push(candidate);
+                            }
+                        }
+                        for title in titles {
+                            tokio::spawn(async move {
+                                let _ = nuvio_app::services::title_names::elcinema_names(&title).await;
+                            });
+                        }
+                        let tmdb_client = core.client.clone();
+                        let tmdb_store = core.app_store.clone();
+                        let tmdb_id = details.meta.id.clone();
+                        let tmdb_type = details.meta.content_type.clone();
+                        tokio::spawn(async move {
+                            let _ = nuvio_app::services::tmdb::alternative_titles_for_search(
+                                &tmdb_client,
+                                &tmdb_store,
+                                profile,
+                                &tmdb_id,
+                                &tmdb_type,
+                            )
+                            .await;
+                        });
+                    }
                     let is_series = details.meta.content_type != "movie";
                     let imdb = details.meta.id.clone();
                     let ratings = nuvio_app::services::mdblist::ratings(

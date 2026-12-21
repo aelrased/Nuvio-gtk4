@@ -28,6 +28,105 @@ fn push_alias(out: &mut Vec<String>, value: &str) {
     }
 }
 
+const TMDB_NAMES_WAIT: Duration = Duration::from_millis(1500);
+const ELCINEMA_NAMES_WAIT: Duration = Duration::from_millis(700);
+
+async fn wait_lookup(
+    rx: &mut tokio::sync::watch::Receiver<Option<Vec<String>>>,
+    wait: Duration,
+) -> Vec<String> {
+    if let Some(names) = rx.borrow().clone() {
+        return names;
+    }
+    let pending = async {
+        loop {
+            if rx.changed().await.is_err() {
+                return Vec::new();
+            }
+            if let Some(names) = rx.borrow().clone() {
+                return names;
+            }
+        }
+    };
+    tokio::time::timeout(wait, pending).await.unwrap_or_default()
+}
+
+/// TMDB-first release aliases: original-title forms, English/Latin TMDB names, elCinema
+/// fallback names, then the remaining TMDB spellings. Capped so Knaben/Easynews query slots are
+/// not filled with unrelated translations.
+fn merge_aliases(
+    title: &str,
+    original_forms: &[String],
+    tmdb_names: &[String],
+    el_names: &[String],
+    max: usize,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |value: &str| {
+        let value = value.trim();
+        if value.is_empty() || value == title.trim() || out.len() >= max {
+            return;
+        }
+        if !out.iter().any(|existing| existing == value) {
+            out.push(value.to_string());
+        }
+    };
+    for form in original_forms {
+        push(form);
+    }
+    let latin: Vec<&str> = tmdb_names
+        .iter()
+        .map(String::as_str)
+        .filter(|value| !title_names::contains_arabic(value))
+        .collect();
+    let arabic: Vec<&str> = tmdb_names
+        .iter()
+        .map(String::as_str)
+        .filter(|value| title_names::contains_arabic(value))
+        .collect();
+    for value in latin.iter().take(2) {
+        push(value);
+    }
+    for value in el_names.iter().take(2) {
+        push(value);
+    }
+    for value in latin.iter().skip(2).take(2) {
+        push(value);
+    }
+    for value in arabic.iter().take(1) {
+        push(value);
+    }
+    for value in el_names.iter().skip(2) {
+        push(value);
+    }
+    for value in arabic.iter().skip(1) {
+        push(value);
+    }
+    out.truncate(max);
+    out
+}
+
+/// Moves the ordered aliases to the front of `target` (after `title` when it is present),
+/// removing any duplicate local variant first, and returns the next insertion index.
+fn insert_aliases(target: &mut Vec<String>, aliases: &[String], title: &str, start: usize) -> usize {
+    let mut at = start;
+    for name in aliases {
+        let name = name.trim();
+        if name.is_empty() || name == title.trim() {
+            continue;
+        }
+        if let Some(pos) = target.iter().position(|existing| existing.trim() == name) {
+            if pos < at {
+                continue;
+            }
+            target.remove(pos);
+        }
+        target.insert(at, name.to_string());
+        at += 1;
+    }
+    at
+}
+
 pub struct StreamsDialog {
     window: Window,
     list: GtkBox,
@@ -323,6 +422,46 @@ impl StreamsDialog {
                     // Resolved at most once (and concurrently with the addons) from TMDB when the
                     // playback item did not carry the original title.
                     let original_lookup = Arc::new(tokio::sync::OnceCell::<Option<String>>::new());
+                    // TMDB-first alternative titles and elCinema fallback run once for the whole
+                    // window; groups read the shared watch channels with short waits, so a slow
+                    // source never holds up the search while its result still warms the cache.
+                    let (tmdb_tx, tmdb_rx) =
+                        tokio::sync::watch::channel::<Option<Vec<String>>>(None);
+                    let (elcinema_tx, elcinema_rx) =
+                        tokio::sync::watch::channel::<Option<Vec<String>>>(None);
+                    {
+                        let core = core.clone();
+                        let tmdb_id = id.clone();
+                        let tmdb_type = content_type.clone();
+                        let tx = tmdb_tx.clone();
+                        tokio::spawn(async move {
+                            let names = tokio::time::timeout(
+                                Duration::from_secs(4),
+                                nuvio_app::services::tmdb::alternative_titles_for_search(
+                                    &core.client,
+                                    &core.app_store,
+                                    profile,
+                                    &tmdb_id,
+                                    &tmdb_type,
+                                ),
+                            )
+                            .await
+                            .unwrap_or_default();
+                            let _ = tx.send(Some(names));
+                        });
+                    }
+                    {
+                        let lookup_title = title.clone();
+                        let tx = elcinema_tx.clone();
+                        tokio::spawn(async move {
+                            let names = if title_names::contains_arabic(&lookup_title) {
+                                title_names::elcinema_names(&lookup_title).await
+                            } else {
+                                Vec::new()
+                            };
+                            let _ = tx.send(Some(names));
+                        });
+                    }
                     let addons = streams::search_in_streamed(
                         &core.addons.client,
                         &core.streams,
@@ -342,8 +481,10 @@ impl StreamsDialog {
                     // as soon as it has an answer, so it never waits for the slowest addon.
                     let builtin = async {
                         let mut query = knaben_query.clone()?;
-                        let original = original_lookup
-                            .get_or_init(|| async {
+                        let mut tmdb_rx = tmdb_rx.clone();
+                        let mut elcinema_rx = elcinema_rx.clone();
+                        let (original_ref, tmdb_names, el_names) = tokio::join!(
+                            original_lookup.get_or_init(|| async {
                                 if let Some(value) = original_title
                                     .as_deref()
                                     .map(str::trim)
@@ -365,30 +506,23 @@ impl StreamsDialog {
                                 .await
                                 .ok()
                                 .flatten()
-                            })
-                            .await
-                            .clone();
-                        let mut at = 0;
-                        if let Some(original) = &original {
-                            for form in title_names::original_title_forms(original) {
-                                if form != query.title
-                                    && !query.alt_titles.iter().any(|alt| alt == &form)
-                                {
-                                    query.alt_titles.insert(at, form);
-                                    at += 1;
-                                }
-                            }
-                        }
-                        if title_names::contains_arabic(&query.title) {
-                            for name in title_names::elcinema_names(&query.title).await {
-                                if name != query.title
-                                    && !query.alt_titles.iter().any(|alt| alt == &name)
-                                {
-                                    query.alt_titles.insert(at, name);
-                                    at += 1;
-                                }
-                            }
-                        }
+                            }),
+                            wait_lookup(&mut tmdb_rx, TMDB_NAMES_WAIT),
+                            wait_lookup(&mut elcinema_rx, ELCINEMA_NAMES_WAIT)
+                        );
+                        let original = original_ref.clone();
+                        let original_forms: Vec<String> = original
+                            .as_deref()
+                            .map(title_names::original_title_forms)
+                            .unwrap_or_default();
+                        let aliases = merge_aliases(
+                            &query.title,
+                            &original_forms,
+                            &tmdb_names,
+                            &el_names,
+                            5,
+                        );
+                        insert_aliases(&mut query.alt_titles, &aliases, &query.title, 0);
                         let query = &query;
                         let order = addon_count;
                         let group = match knaben::search(query).await {
@@ -419,8 +553,10 @@ impl StreamsDialog {
                         if !usenet_ready {
                             return None;
                         }
-                        let original = original_lookup
-                            .get_or_init(|| async {
+                        let mut tmdb_rx = tmdb_rx.clone();
+                        let mut elcinema_rx = elcinema_rx.clone();
+                        let (original_ref, tmdb_names, el_names) = tokio::join!(
+                            original_lookup.get_or_init(|| async {
                                 if let Some(value) = original_title
                                     .as_deref()
                                     .map(str::trim)
@@ -442,9 +578,11 @@ impl StreamsDialog {
                                 .await
                                 .ok()
                                 .flatten()
-                            })
-                            .await
-                            .clone();
+                            }),
+                            wait_lookup(&mut tmdb_rx, TMDB_NAMES_WAIT),
+                            wait_lookup(&mut elcinema_rx, ELCINEMA_NAMES_WAIT)
+                        );
+                        let original = original_ref.clone();
                         let kind = if content_type.eq_ignore_ascii_case("movie") {
                             "movie"
                         } else {
@@ -452,26 +590,22 @@ impl StreamsDialog {
                         };
                         let raw = id.split(':').next().unwrap_or("").trim();
                         let imdb = raw.starts_with("tt").then_some(raw);
-                        // Every spelling of the title (the meta title, its Franco/folded forms
-                        // and its elCinema English name), suffixed for the indexer.
+                        // Every spelling of the title (the meta title, its Franco/folded forms,
+                        // TMDB English/translated names and its elCinema fallback name),
+                        // suffixed for the indexer.
                         let mut bases = title_names::variants(&title);
-                        let mut at = 1;
-                        if let Some(original) = &original {
-                            for form in title_names::original_title_forms(original) {
-                                if !form.is_empty() && !bases.iter().any(|base| base == &form) {
-                                    bases.insert(at, form);
-                                    at += 1;
-                                }
-                            }
-                        }
-                        if title_names::contains_arabic(&title) {
-                            for name in title_names::elcinema_names(&title).await {
-                                if !bases.iter().any(|base| base == &name) {
-                                    bases.insert(at, name);
-                                    at += 1;
-                                }
-                            }
-                        }
+                        let original_forms: Vec<String> = original
+                            .as_deref()
+                            .map(title_names::original_title_forms)
+                            .unwrap_or_default();
+                        let aliases = merge_aliases(
+                            &title,
+                            &original_forms,
+                            &tmdb_names,
+                            &el_names,
+                            6,
+                        );
+                        insert_aliases(&mut bases, &aliases, &title, 1);
                         let mut text_queries: Vec<String> = Vec::new();
                         for base in bases {
                             let value = if kind == "tv" {
@@ -561,8 +695,10 @@ impl StreamsDialog {
                         } else {
                             None
                         }?;
-                        let original = original_lookup
-                            .get_or_init(|| async {
+                        let mut tmdb_rx = tmdb_rx.clone();
+                        let mut elcinema_rx = elcinema_rx.clone();
+                        let (original_ref, tmdb_names, el_names) = tokio::join!(
+                            original_lookup.get_or_init(|| async {
                                 if let Some(value) = original_title
                                     .as_deref()
                                     .map(str::trim)
@@ -584,30 +720,23 @@ impl StreamsDialog {
                                 .await
                                 .ok()
                                 .flatten()
-                            })
-                            .await
-                            .clone();
-                        let mut at = 0;
-                        if let Some(original) = &original {
-                            for form in title_names::original_title_forms(original) {
-                                if form != query.title
-                                    && !query.alt_titles.iter().any(|alt| alt == &form)
-                                {
-                                    query.alt_titles.insert(at, form);
-                                    at += 1;
-                                }
-                            }
-                        }
-                        if title_names::contains_arabic(&query.title) {
-                            for name in title_names::elcinema_names(&query.title).await {
-                                if name != query.title
-                                    && !query.alt_titles.iter().any(|alt| alt == &name)
-                                {
-                                    query.alt_titles.insert(at, name);
-                                    at += 1;
-                                }
-                            }
-                        }
+                            }),
+                            wait_lookup(&mut tmdb_rx, TMDB_NAMES_WAIT),
+                            wait_lookup(&mut elcinema_rx, ELCINEMA_NAMES_WAIT)
+                        );
+                        let original = original_ref.clone();
+                        let original_forms: Vec<String> = original
+                            .as_deref()
+                            .map(title_names::original_title_forms)
+                            .unwrap_or_default();
+                        let aliases = merge_aliases(
+                            &query.title,
+                            &original_forms,
+                            &tmdb_names,
+                            &el_names,
+                            5,
+                        );
+                        insert_aliases(&mut query.alt_titles, &aliases, &query.title, 0);
                         let query = &query;
                         let order = addon_count + 2;
                         let hits =
@@ -676,21 +805,11 @@ impl StreamsDialog {
                             })
                             .await
                             .clone();
+                        let mut tmdb_rx = tmdb_rx.clone();
+                        let mut elcinema_rx = elcinema_rx.clone();
                         let (tmdb_names, el_title, el_original) = tokio::join!(
-                            nuvio_app::services::tmdb::alternative_titles_for_search(
-                                &core.client,
-                                &core.app_store,
-                                profile,
-                                &id,
-                                &content_type,
-                            ),
-                            async {
-                                if title_names::contains_arabic(&title) {
-                                    title_names::elcinema_names(&title).await
-                                } else {
-                                    Vec::new()
-                                }
-                            },
+                            wait_lookup(&mut tmdb_rx, TMDB_NAMES_WAIT),
+                            wait_lookup(&mut elcinema_rx, ELCINEMA_NAMES_WAIT),
                             async {
                                 match original.as_deref() {
                                     Some(value) if title_names::contains_arabic(value) => {
@@ -712,10 +831,10 @@ impl StreamsDialog {
                                 push_alias(&mut aliases, &value);
                             }
                         }
-                        for value in el_title
+                        for value in tmdb_names
                             .into_iter()
+                            .chain(el_title)
                             .chain(el_original)
-                            .chain(tmdb_names)
                         {
                             push_alias(&mut aliases, &value);
                         }
@@ -1422,5 +1541,50 @@ fn format_size(bytes: i64) -> String {
 fn clear(container: &GtkBox) {
     while let Some(child) = container.first_child() {
         container.remove(&child);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tmdb_first_aliases_put_english_before_elcinema_and_local_variants() {
+        let tmdb = vec![
+            "The Blue Elephant".to_string(),
+            "El Feel El Azraq".to_string(),
+            "Le Bleu de l'Éléphant".to_string(),
+            "الفيل الأزرق".to_string(),
+        ];
+        let el = vec!["El Feel El Azraq".to_string(), "The Blue Elephant".to_string()];
+        let original = vec!["الفيل الأزرق".to_string()];
+        let aliases = merge_aliases("الفيل الأزرق", &original, &tmdb, &el, 5);
+        assert_eq!(
+            aliases,
+            vec![
+                "The Blue Elephant".to_string(),
+                "El Feel El Azraq".to_string(),
+                "Le Bleu de l'Éléphant".to_string()
+            ]
+        );
+        assert_eq!(aliases.len(), 3);
+    }
+
+    #[test]
+    fn merging_into_alt_titles_moves_matching_local_variants_to_the_front() {
+        let mut target = vec![
+            "الفيل الازرق".to_string(),
+            "Al Feel alazrq".to_string(),
+        ];
+        let aliases = vec!["The Blue Elephant".to_string(), "الفيل الازرق".to_string()];
+        insert_aliases(&mut target, &aliases, "الفيل الأزرق", 0);
+        assert_eq!(
+            target,
+            vec![
+                "The Blue Elephant".to_string(),
+                "الفيل الازرق".to_string(),
+                "Al Feel alazrq".to_string()
+            ]
+        );
     }
 }

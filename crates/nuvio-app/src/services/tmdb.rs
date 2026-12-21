@@ -1146,6 +1146,84 @@ fn alt_titles_cache() -> &'static Mutex<HashMap<String, Vec<String>>> {
     ALT_TITLES_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn add_alt_title(
+    english: &mut Vec<String>,
+    latin: &mut Vec<String>,
+    other: &mut Vec<String>,
+    value: &str,
+    english_hint: bool,
+) {
+    let value = value.trim();
+    if value.is_empty() || english.iter().chain(latin.iter()).chain(other.iter()).any(|existing| existing == value) {
+        return;
+    }
+    if super::title_names::contains_arabic(value) {
+        other.push(value.to_string());
+    } else if english_hint {
+        english.push(value.to_string());
+    } else {
+        latin.push(value.to_string());
+    }
+}
+
+/// Parses TMDB `alternative_titles` + `translations` payloads and orders the names so English
+/// and other Latin spellings come before Arabic/other-script names. Release searches use the
+/// first few aliases, so English/transliterated names must be at the front.
+fn collect_alt_titles(alt_payload: Option<&str>, trans_payload: Option<&str>) -> Vec<String> {
+    let mut english: Vec<String> = Vec::new();
+    let mut latin: Vec<String> = Vec::new();
+    let mut other: Vec<String> = Vec::new();
+    if let Some(payload) = alt_payload {
+        if let Ok(body) = serde_json::from_str::<serde_json::Value>(payload) {
+            for key in ["titles", "results"] {
+                if let Some(rows) = body.get(key).and_then(serde_json::Value::as_array) {
+                    for row in rows {
+                        let Some(title) = row.get("title").and_then(serde_json::Value::as_str) else {
+                            continue;
+                        };
+                        let country = row
+                            .get("iso_3166_1")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("");
+                        let english_hint = matches!(country, "US" | "GB" | "AU" | "CA" | "NZ" | "IE");
+                        add_alt_title(&mut english, &mut latin, &mut other, title, english_hint);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(payload) = trans_payload {
+        if let Ok(body) = serde_json::from_str::<serde_json::Value>(payload) {
+            if let Some(rows) = body
+                .get("translations")
+                .and_then(serde_json::Value::as_array)
+            {
+                for row in rows {
+                    let Some(data) = row.get("data") else { continue };
+                    let Some(title) = data
+                        .get("title")
+                        .or_else(|| data.get("name"))
+                        .and_then(serde_json::Value::as_str)
+                    else {
+                        continue;
+                    };
+                    let language = row
+                        .get("iso_639_1")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    let english_hint = language.eq_ignore_ascii_case("en");
+                    add_alt_title(&mut english, &mut latin, &mut other, title, english_hint);
+                }
+            }
+        }
+    }
+    let mut out = english;
+    out.extend(latin);
+    out.extend(other);
+    out.truncate(40);
+    out
+}
+
 pub async fn alternative_titles_for_search(
     client: &AddonClient,
     store: &AppStore,
@@ -1183,46 +1261,15 @@ pub async fn alternative_titles_for_search(
         tokio::time::timeout(Duration::from_secs(6), client.get_text(&alt_url, false)),
         tokio::time::timeout(Duration::from_secs(6), client.get_text(&trans_url, false)),
     );
-    let mut out: Vec<String> = Vec::new();
-    let mut push = |value: &str| {
-        let value = value.trim();
-        if !value.is_empty() && !out.iter().any(|existing| existing == value) {
-            out.push(value.to_string());
-        }
+    let alt_payload = match alt_payload {
+        Ok(Ok(payload)) => Some(payload),
+        _ => None,
     };
-    if let Ok(Ok(payload)) = alt_payload {
-        if let Ok(body) = serde_json::from_str::<serde_json::Value>(&payload) {
-            for key in ["titles", "results"] {
-                if let Some(rows) = body.get(key).and_then(serde_json::Value::as_array) {
-                    for row in rows {
-                        if let Some(title) = row.get("title").and_then(serde_json::Value::as_str) {
-                            push(title);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if let Ok(Ok(payload)) = trans_payload {
-        if let Ok(body) = serde_json::from_str::<serde_json::Value>(&payload) {
-            if let Some(rows) = body
-                .get("translations")
-                .and_then(serde_json::Value::as_array)
-            {
-                for row in rows {
-                    let Some(data) = row.get("data") else { continue };
-                    if let Some(title) = data
-                        .get("title")
-                        .or_else(|| data.get("name"))
-                        .and_then(serde_json::Value::as_str)
-                    {
-                        push(title);
-                    }
-                }
-            }
-        }
-    }
-    out.truncate(40);
+    let trans_payload = match trans_payload {
+        Ok(Ok(payload)) => Some(payload),
+        _ => None,
+    };
+    let out = collect_alt_titles(alt_payload.as_deref(), trans_payload.as_deref());
     if let Ok(mut cache) = alt_titles_cache().lock() {
         if cache.len() > 512 {
             cache.clear();
@@ -2394,6 +2441,34 @@ mod tests {
         assert!(wife.contains(&"الزوجة الاخرى".to_string()), "{wife:?}");
         assert!(wife.contains(&"الزوجه الاخري".to_string()), "{wife:?}");
         assert_eq!(original_name_queries("Yalan"), vec!["Yalan".to_string()]);
+    }
+
+    #[test]
+    fn alternative_titles_prioritize_english_then_latin_then_arabic() {
+        let alt = r#"{
+            "titles": [
+                {"iso_3166_1": "EG", "title": "الفيل الأزرق"},
+                {"iso_3166_1": "FR", "title": "El Feel El Azraq"},
+                {"iso_3166_1": "US", "title": "The Blue Elephant"}
+            ]
+        }"#;
+        let trans = r#"{
+            "translations": [
+                {"iso_639_1": "ar", "iso_3166_1": "SA", "data": {"title": "الفيل الأزرق"}},
+                {"iso_639_1": "fr", "iso_3166_1": "FR", "data": {"title": "Le Bleu de l'Éléphant"}},
+                {"iso_639_1": "en", "iso_3166_1": "US", "data": {"title": "The Blue Elephant"}}
+            ]
+        }"#;
+        assert_eq!(
+            collect_alt_titles(Some(alt), Some(trans)),
+            vec![
+                "The Blue Elephant".to_string(),
+                "El Feel El Azraq".to_string(),
+                "Le Bleu de l'Éléphant".to_string(),
+                "الفيل الأزرق".to_string()
+            ]
+        );
+        assert!(collect_alt_titles(None, None).is_empty());
     }
 
     #[test]
